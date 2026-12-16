@@ -58,6 +58,34 @@
       font-family: 'Cairo', sans-serif;
     }
     #gameover button:hover { background: #2563EB; }
+    @media (max-width: 700px), (pointer: coarse) {
+      .controls-hint { display: none; }
+      #hud { font-size: 11px; padding: 6px 10px; }
+    }
+    .gameover-content {
+      background: #16213e;
+      border: 2px solid #3B82F6;
+      border-radius: 16px;
+      padding: 28px 36px;
+      min-width: 300px;
+      max-width: 92vw;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    .gameover-content h2 { font-size: 36px; margin-bottom: 8px; }
+    .gameover-content .rank { opacity: 0.8; margin-bottom: 16px; }
+    .gameover-content .stats { display: grid; gap: 8px; margin-bottom: 20px; }
+    .gameover-content .stat {
+      display: flex; justify-content: space-between; gap: 24px;
+      background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px;
+    }
+    .gameover-content .stat.coins { color: #FACC15; }
+    .gameover-content .label { opacity: 0.75; }
+    .gameover-content .value { font-weight: 700; }
+    .btn-primary {
+      background: #3B82F6; color: #fff; border: none; padding: 12px 32px;
+      font-size: 18px; border-radius: 8px; cursor: pointer; font-family: 'Cairo', sans-serif;
+    }
+    .btn-primary:hover { background: #2563EB; }
     .controls-hint {
       position: absolute;
       bottom: 20px;
@@ -72,7 +100,7 @@
 <body>
   <div id="hud">King Territory - Loading...</div>
   <canvas id="gameCanvas"></canvas>
-  <div class="controls-hint">WASD / Arrows = Move | Space = Capture</div>
+  <div class="controls-hint">WASD / الأسهم = تحريك &nbsp;|&nbsp; M = كتم الصوت</div>
   <div id="gameover">
     <h1>Game Over</h1>
     <div id="result"></div>

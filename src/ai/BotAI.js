@@ -5,7 +5,7 @@
  */
 
 import { CONFIG } from '../core/config.js';
-import { world } from '../core/rules.js';
+import { world, spawnPlayer, findSpawnPoint } from '../core/rules.js';
 
 /** حالات البوت */
 export const BotState = {
@@ -783,10 +783,9 @@ export class BotAI {
   handleRespawn() {
     if (!CONFIG.RESPAWN_BOTS) return;
     
-    this.deaths++;
-    
-    // إعادة تعيين بعد التأخير
+    // إعادة تعيين بعد التأخير (يُحسب الموت مرة واحدة فقط)
     if (!this.respawnTimeout) {
+      this.deaths++;
       this.respawnTimeout = setTimeout(() => {
         this.respawn();
         this.respawnTimeout = null;
@@ -798,21 +797,17 @@ export class BotAI {
    * إعادة ظهور البوت
    */
   respawn() {
-    // موقع عشوائي بالقرب من المركز
-    const angle = Math.random() * Math.PI * 2;
-    const radius = CONFIG.SPAWN_RADIUS + Math.random() * 5;
-    
-    this.bot.x = CONFIG.MAP_W / 2 + Math.cos(angle) * radius;
-    this.bot.y = CONFIG.MAP_H / 2 + Math.sin(angle) * radius;
+    // موقع حر على الخريطة مع منطقة بداية حقيقية
+    const pt = findSpawnPoint();
+    spawnPlayer(this.bot, pt.x, pt.y);
     this.bot.angle = Math.random() * Math.PI * 2;
     this.bot.targetAngle = this.bot.angle;
-    this.bot.alive = true;
-    this.bot.trailCells = [];
-    this.bot.trailPoints = [];
-    this.bot.bbox = { x0: 0, y0: 0, x1: 0, y1: 0 };
-    this.bot.lastCell = -1;
-    
-    // إعادة تعيين الذكاء الاصطناعي
+    if (this.onRespawn) this.onRespawn(this.bot);
+    this.resetState();
+  }
+
+  /** إعادة تعيين حالة الذكاء الاصطناعي فقط (بدون نقل البوت) */
+  resetState() {
     this.state = BotState.HOME;
     this.previousState = BotState.HOME;
     this.stateTimer = 0;
@@ -821,6 +816,14 @@ export class BotAI {
     this.patrolDirection = Math.random() < 0.5 ? 1 : -1;
     this.stuckTimer = 0;
     this.lastPosition = { x: this.bot.x, y: this.bot.y };
+  }
+
+  /** إلغاء إعادة الظهور المعلقة (عند إعادة تشغيل اللعبة) */
+  cancelRespawn() {
+    if (this.respawnTimeout) {
+      clearTimeout(this.respawnTimeout);
+      this.respawnTimeout = null;
+    }
   }
 
   /**
