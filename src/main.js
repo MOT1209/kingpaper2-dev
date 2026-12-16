@@ -3,6 +3,7 @@ import { world } from './core/rules.js';
 import { updatePlayer, checkHeadOn, capture, onEnterCell } from './core/rules.js';
 import { Player } from './core/Player.js';
 import { getInputManager, getInputDirection, isCapturePressed } from './input/Input.js';
+import { BotAIManager } from './ai/BotAI.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -47,6 +48,10 @@ for (let i = 0; i < botCount; i++) {
   p.targetAngle = Math.PI / 2;
   players.set(i + 2, p);
 }
+
+// Initialize Bot AI Manager
+const botAIManager = new BotAIManager(players);
+botAIManager.init();
 
 /**
  * معالجة الإدخال للاعب البشري
@@ -108,6 +113,14 @@ initTerritory();
 let state = 'playing';
 let lastTime = 0;
 
+// Debug: toggle AI info display
+let showAIDebug = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyI') {
+    showAIDebug = !showAIDebug;
+  }
+});
+
 function draw() {
   const w = CONFIG.MAP_W;
   const h = CONFIG.MAP_H;
@@ -161,6 +174,28 @@ function draw() {
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(p.angle) * cellSize * 0.6, y + Math.sin(p.angle) * cellSize * 0.6);
     ctx.stroke();
+    
+    // Debug: show bot state
+    if (showAIDebug && p.isBot) {
+      const ai = botAIManager.getBotAI(p.id);
+      if (ai) {
+        ctx.fillStyle = '#fff';
+        ctx.font = '10px monospace';
+        ctx.fillText(ai.state, x + 10, y - 10);
+        
+        // Draw target
+        if (ai.targetCell) {
+          ctx.strokeStyle = '#ffff00';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(ai.targetCell.x * cellSize, ai.targetCell.y * cellSize);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+    }
   }
   
   // Draw HUD
@@ -180,20 +215,12 @@ function gameLoop(now) {
   if (state === 'playing') {
     handleInput();
     
+    // Update Bot AI
+    botAIManager.update(dt);
+    
     // Update all alive players
     for (const p of players.values()) {
       if (!p.alive) continue;
-      
-      // Simple AI for bots
-      if (p.isBot) {
-        // Wander with some randomness
-        p.targetAngle += (Math.random() - 0.5) * 0.3;
-        
-        // Sometimes head toward nearest unowned area
-        if (Math.random() < 0.02) {
-          p.targetAngle = Math.random() * Math.PI * 2;
-        }
-      }
       
       updatePlayer(p, dt);
     }
