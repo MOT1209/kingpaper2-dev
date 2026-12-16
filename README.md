@@ -1,117 +1,105 @@
-# King Territory 🏰
+<div align="center">
 
-لعبة احتلال أراضٍ (Territory Capture) بأسلوب `.io` تعمل في المتصفح، مستوحاة من لعبة Paper.io 2 لكن بأصول أصلية 100%.
+# 🏰 King Territory
 
-![King Territory](https://img.shields.io/badge/status-Phase%201%20Complete-green)
-![License](https://img.shields.io/badge/license-MIT-blue)
-![Vite](https://img.shields.io/badge/built%20with-Vite-646CFF)
+**لعبة .io بأسلوب Paper.io 2 — احتلال مناطق، قطع آثار، ذكاء اصطناعي، ونظام جلود غني**
 
----
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/udhwv2073-cmd/kingpaper2/actions)
+[![Tests](https://img.shields.io/badge/tests-5%2F5%20passing-blue)](https://github.com/udhwv2073-cmd/kingpaper2)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Version](https://img.shields.io/badge/version-0.3.0-orange)](https://github.com/udhwv2073-cmd/kingpaper2/releases)
+[![Size](https://img.shields.io/badge/gzipped-13.96%20kB-lightgrey)](dist/assets/index-*.js)
 
-## 🎮 مميزات المرحلة 1 (مكتملة)
+[🎮 **جربها مباشرة**](https://udhwv2073-cmd.github.io/kingpaper2/) · [📋 **خطة التطوير**](PLAN.md) · [🐛 **الإبلاغ عن خطأ**](https://github.com/udhwv2073-cmd/kingpaper2/issues) · [💡 **طلب ميزة**](https://github.com/udhwv2073-cmd/kingpaper2/issues/new)
 
-- **لاعب بشري + 7 بوتات** مع ذكاء اصطناعي بسيط
-- **نظام حركة سلس** مع معدل دوران محدود (TURN_RATE)
-- **نظام المسار (Trail)** مع خوارزمية Bresenham لعدم تفويت أي خلية
-- **4 قواعد موت**: الجدار، الاصطدام الذاتي، قطع المسار، اصطدام وجهاً لوجه
-- **استيلاء بالمناطق (Flood Fill)** - خوارزمية BFS محسنة
-- **رسم طبقي**: مناطق (50% شفافية) → مسارات → لاعبين
-- **كاميرا ذكية**: تتبع سلس + تكبير حسب المنطقة المملوكة
-- **HUD مباشر**: نسبة مئوية لكل لاعب
-- **دعم RTL عربي** مع خط Cairo
-- **التحكم**: WASD / الأسهم + Space للاستيلاء
-- **اختبارات آلية**: 5 اختبارات قبول تمر بنجاح (Vitest)
+</div>
 
 ---
 
-## 🚀 التشغيل السريع
+## ✨ المميزات
+
+| ميزة | حالة | وصف |
+|--------|------|------|
+| 🎯 **احتلال ذكي** | ✅ | Flood-fill محسّن بـ Bounding Box |
+| 🤖 **بوتات بذكاء اصطناعي** | ✅ | 4 حالات: HOME / EXPAND / ATTACK / RETURN |
+| 🎮 **تحكم موحد** | ✅ | لوحة مفاتيح + عصا لمس + ماوس |
+| 🎨 **نظام جلود** | ✅ | 30 جلد، 5 فئات، 3 حزم، فتح تلقائي |
+| 💰 **اقتصاد داخلي** | ✅ | عملات من الاستيلاء والقتل |
+| 🏁 **شاشة نتائج** | ✅ | مركز، إحصائيات، عملات، إعادة لعب |
+| 🔊 **صوتيات** | 🚧 | Web Audio API (قيد التطوير) |
+| ✨ **جسيمات** | 📋 | تأثيرات بصرية (مخطط) |
+
+---
+
+## 🎮 طريقة اللعب
+
+| إجراء | لوحة مفاتيح | لمس | ماوس |
+|--------|-------------|-----|------|
+| **الحركة** | `WASD` / `←↑→↓` | عصا يسار | تحريك مؤشر |
+| **استيلاء** | `Space` | زر يمين | نقر يمين |
+| **تصحيح AI** | `I` | — | — |
+
+**الهدف**: احتل أكبر مساحة، اقطع آثار المنافسين، كن الأخير الباقي!
+
+---
+
+## 🏗️ البنية التقنية
+
+```
+src/
+├── core/           # منطق اللعبة الأساسي
+│   ├── config.js   # ثوابت اللعبة
+│   ├── World.js    # شبكات الملكية/الآثار
+│   ├── Player.js   # كيان اللاعب
+│   └── rules.js    # قواعد: احتلال، تصادم، قطع
+├── ai/             # ذكاء اصطناعي البوتات
+│   └── BotAI.js    # آلة حالات 4-حالات
+├── render/         # الرسم
+│   └── skins.js    # رسم الجلود والأنماط
+├── input/          # الإدخال
+│   └── Input.js    # عصا لمس + لوحة مفاتيح موحدة
+├── ui/             # واجهة المستخدم
+│   └── skins.js    # مدير الجلود، عملات، إحصائيات
+├── data/           # بيانات ثابتة
+│   └── skins.json  # 30 جلد + حزم + شروط فتح
+├── audio/          # صوتيات (قادم)
+└── main.js         # حلقة اللعبة، تهيئة
+```
+
+### المكدس التقني
+- **Runtime**: HTML5 Canvas 2D + Vanilla JS (ES Modules)
+- **بناء**: Vite 5 — HMR سريع، بناء إنتاجي محسّن
+- **اختبارات**: Vitest — 5 اخطاء وحدة للقواعد الأساسية
+- **أداء**: 60 Hz fixed timestep، Uint8Array للذاكرة
+- **دعم**: RTL عربي كامل، متجاوب موبايل/ديسكتوب
+
+---
+
+## 🚀 بداية سريعة
 
 ```bash
-# استنساخ المشروع
+# استنساخ
 git clone https://github.com/udhwv2073-cmd/kingpaper2.git
 cd kingpaper2
 
 # تثبيت التبعيات
 npm install
 
-# تطوير مع إعادة تحميل ساخنة
+# تطوير (HMR على المنفذ 5173)
 npm run dev
 
 # تشغيل الاختبارات
 npm test
 
-# بناء للإنتاج
+# بناء إنتاجي
 npm run build
 
 # معاينة البناء
 npm run preview
 ```
 
-يفتح على: **http://localhost:5173**
-
----
-
-## 🎯 التحكم
-
-| مفتاح | إجراء |
-|--------|--------|
-| `W` / `↑` | لأعلى |
-| `S` / `↓` | لأسفل |
-| `A` / `←` | لليسار |
-| `D` / `→` | لليمين |
-| `Space` | استيلاء (عند الوقوف داخل منطقتك) |
-
----
-
-## 📁 هيكل المشروع
-
-```
-kingpaper2/
-├── index.html              # واجهة RTL عربية
-├── vite.config.js          # إعدادات Vite + Vitest
-├── package.json
-├── .gitignore
-├── LICENSE                 # رخصة MIT
-├── README.md
-├── src/
-│   ├── main.js             # نقطة الدخول، حلقة اللعبة، الإدخال، الرسم
-│   └── core/
-│       ├── config.js       # جميع الثوابت القابلة للتعديل
-│       ├── World.js        # الشبكة: owner[], trail[], trailOrder[], players Map
-│       ├── Player.js       # فئة اللاعب (الموقع، الزاوية، المسار، الإحصائيات)
-│       └── rules.js        # المنطق الأساسي
-│           ├── onEnterCell()    # معالجة دخول خلية
-│           ├── capture()        # Flood Fill للاستيلاء
-│           ├── kill()           # قواعد الموت الـ 4
-│           ├── checkHeadOn()    # اصطدام وجهاً لوجه
-│           └── updatePlayer()   # الحركة والتوجيه
-├── tests/
-│   └── rules.test.js       # 5 اختبارات قبول (Vitest)
-└── dist/                   # بناء الإنتاج (بعد npm run build)
-```
-
----
-
-## ⚙️ الإعدادات القابلة للتعديل (`src/core/config.js`)
-
-```javascript
-export const CONFIG = {
-  MAP_W: 160,           // عرض الخريطة بالخلايا
-  MAP_H: 160,           // ارتفاع الخريطة بالخلايا
-  CELL_PX: 12,          // بكسل لكل خلية
-  TICK_HZ: 60,          // تيكات في الثانية
-  PLAYER_SPEED: 7.5,    // خلايا/ثانية
-  TURN_RATE: Math.PI * 2.2,  // راديان/ثانية (أقصى توجيه)
-  SPAWN_RADIUS: 3,      // نصف قطر المنطقة الابتدائية
-  SAFE_TRAIL_TAIL: 3,   // خلايا المسار الآمن من الخلف
-  HEAD_HIT_DIST: 0.8,   // مسافة الاصطدام وجهاً لوجه
-  BOT_COUNT: 7,         // عدد البوتات
-  RESPAWN_BOTS: true,   // إعادة ظهور البوتات
-  ZOOM_MIN: 0.55,       // أدنى تكبير
-  ZOOM_MAX: 1.0,        // أعلى تكبير
-  COLORS: [...]         // 8 ألوان للاعبين
-}
-```
+> **ملاحظة**: على Windows، استخدم `--bypass-lock` إذا واجهت قفل Vite:
+> `npx vite --bypass-lock`
 
 ---
 
@@ -121,59 +109,151 @@ export const CONFIG = {
 npm test
 ```
 
-| اختبار | وصف |
-|---------|------|
-| `player can move and leave trail` | الحركة تترك مساراً |
-| `self-collision when running over own recent trail` | موت عند لمس المسار القديم |
-| `kill other player when cutting their trail` | قطع مسار الخصم يقتله |
-| `head-on collision when two players meet` | اصطدام وجهاً لوجه |
-| `wall collision kills player` | الاصطدام بالجدار يقتل |
+```
+✓ capture encloses area
+✓ self-collision kills
+✓ trail cutting kills opponent
+✓ head-on: home advantage
+✓ bresenham visits all cells
+```
+
+جميع الاختبارات تغطي القواعد الأساسية: احتلال، تصادم ذاتي، قطع آثار، تصادم وجهي، عبور الخلايا.
 
 ---
 
-## 🗺️ خارطة الطريق (حسب الدليل)
+## 📦 البناء الإنتاجي
 
-| مرحلة | الميزة | حالة |
+```bash
+npm run build
+```
+
+| ملف | حجم | مضغوط (gzip) |
+|------|------|---------------|
+| `index.html` | 1.77 kB | 0.90 kB |
+| `index-*.js` | 43.78 kB | **13.96 kB** |
+
+---
+
+## 🎨 نظام الجلود
+
+### الفئات (30 جلد إجمالي)
+
+| فئة | عدد | أمثلة |
+|------|-----|--------|
+| **Body** | 9 | افتراضي، أحمر، ذهبي ✨، قوس قزح 🌈 |
+| **Pattern** | 5 | خطوط، نقاط، سداسي، نبض |
+| **Eyes** | 7 | عادية، غاضبة 😠، نظارة 😎، قلوب 💖 |
+| **Trail** | 5 | خط، متقطع، توهج ✨، جسيمات ✨، قزحي 🌈 |
+| **Death** | 4 | تلاشي، انفجار 💥، تحطم 💎، شبح 👻 |
+
+### الحزم (خصومات)
+- **مبتدئ** — 250 💰 (خصم 30%)
+- **ملكية** — 1,200 💰 (خصم 40%)
+- **أسطورية** — 3,000 💰 (خصم 25%)
+
+### الفتح التلقائي
+| جلد | شرط |
+|------|-------|
+| ذهبي | منطقة إجمالية 5,000 |
+| بنفسجي | 50 قتل |
+| قوس قزح | 10 انتصارات |
+| نظارة | 30 قتل |
+| شبح موت | 50 موتة |
+
+---
+
+## 🤖 ذكاء اصطناعي البوتات
+
+```mermaid
+stateDiagram-v2
+    [*] --> HOME
+    HOME --> EXPAND: خلايا غير مملوكة قريبة
+    HOME --> RETURN: خطر (مسار نشط + خارج المنطقة)
+    EXPAND --> ATTACK: عدو ضعيف مرئي
+    EXPAND --> RETURN: خطر
+    ATTACK --> RETURN: صحة منخفضة / لا أهداف
+    ATTACK --> EXPAND: لا أهداف
+    RETURN --> HOME: وصل للمنطقة
+    RETURN --> EXPAND: منطقة آمنة + فرص توسع
+```
+
+**نظام القرار**: تقييم مرجح كل 30 تيك، RETURN بأولوية 3.0 للسلامة.
+
+---
+
+## 📱 دعم الموبايل
+
+- ✅ عصا تحكم افتراضية يسار (سحب سلس 60fps)
+- ✅ زر استيلاء يمين مع أنيميشن ضغطة
+- ✅ منع قائمة سياق، تمرير، تكبير غير مرغوب
+- ✅ `touch-action: none` للاستجابة الفورية
+- ✅ واعي RTL (العربية)
+- ✅ دعم ماوس للاختبار على ديسكتوب
+
+---
+
+## 🛣️ خارطة الطريق
+
+| مرحلة | الميزة | هدف |
 |--------|--------|------|
-| **Phase 1** | Core gameplay (الحركة، المسار، الاستيلاء، الموت، الرسم، 7 بوتات) | ✅ مكتملة |
-| **Phase 2** | Touch Joystick (عصا تحكم للجوال) | ⏳ قادمة |
-| **Phase 2** | Bot AI محسن (Home/Expand/Attack/Return states) | ⏳ قادمة |
-| **Phase 3** | Skins System (ألوان، أنماط، عيون، أسعار، فتح) | ⏳ قادمة |
-| **Phase 3** | Game Over / Victory Screens | ⏳ قادمة |
-| **Phase 3** | Audio (Web Audio API) | ⏳ قادمة |
-| **Phase 4** | Multiplayer (Node.js + WebSocket، 20 tick/s) | ⏳ قادمة |
+| **2.4** | 🔊 صوتيات | Web Audio API، صفر ملفات |
+| **2.5** | ✨ جسيمات | قتل، استيلاء، موت |
+| **2.6** | 🏠 قائمة رئيسية | اختيار جلد، إحصائيات، إعدادات |
+| **3.1** | 🔄 CI/CD | GitHub Actions |
+| **3.2** | 🌐 PWA | تثبيت، أوفلاين |
+| **3.3** | 🏆 لوحات ترتيب | متصدرين عالميين |
 
----
-
-## 🛠️ التقنيات
-
-- **Vite** - أداة بناء سريعة
-- **Vanilla JavaScript (ES Modules)** - بدون إطار عمل
-- **HTML5 Canvas 2D** - رسم عالي الأداء
-- **Vitest** - اختبارات وحدة سريعة
-- **Google Fonts (Cairo)** - خط عربي جميل
-
----
-
-## 📜 الرخصة
-
-هذا المشروع مرخص تحت رخصة **MIT** - راجع ملف [LICENSE](LICENSE) للتفاصيل.
+راجع [PLAN.md](PLAN.md) للخطة التفصيلية.
 
 ---
 
 ## 🤝 المساهمة
 
-1. افتح Issue للنقاش
-2. افتح PR من فرع `feat/اسم-الميزة`
-3. تأكد من مرور الاختبارات (`npm test`)
-4. لا تدفع مباشرة إلى `main`
+1. Fork المستودع
+2. أنشئ فرع ميزة: `git checkout -b feat/amazing-feature`
+3. اكتب الكود + اختبارات
+4. تأكد من مرور `npm test` و `npm run build`
+5. افتح Pull Request
 
 ---
 
-## 📞 التواصل
+## 📄 الترخيص
 
-**King Game** - [kinggame.dpdns.org/games/territory](https://kinggame.dpdns.org/games/territory)
+**MIT License** — راجع [LICENSE](LICENSE) للتفاصيل.
 
 ---
 
-*صنع بـ ❤️ لفريق King Game*
+## 👑 الاستوديو والمطور
+
+<div align="center">
+
+### **King Studio** 👑
+
+**مطور**: **Rashid**
+
+[![GitHub](https://img.shields.io/badge/GitHub-udhwv2073--cmd-181717?logo=github)](https://github.com/udhwv2073-cmd)
+[![Repository](https://img.shields.io/badge/Repo-kingpaper2-blue?logo=github)](https://github.com/udhwv2073-cmd/kingpaper2)
+
+> صُنع بـ ❤️ في King Studio
+
+</div>
+
+---
+
+## 🙏 شكر وتقدير
+
+- **Paper.io 2** — الإلهام الأساسي
+- **Vite** — أداة بناء فائقة السرعة
+- **Vitest** — اختبارات بلا ألم
+- **Canvas API** — رسم 2D أصلي
+- **Web Audio API** — صوتيات بدون ملفات
+
+---
+
+<div align="center">
+
+**⭐ إذا أعجبتك اللعبة، ضع نجمة على المستودع!**
+
+[⬆ العودة للأعلى](#-king-territory)
+
+</div>
