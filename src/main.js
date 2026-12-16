@@ -4,6 +4,8 @@ import { updatePlayer, checkHeadOn, capture, onEnterCell } from './core/rules.js
 import { Player } from './core/Player.js';
 import { getInputManager, getInputDirection, isCapturePressed } from './input/Input.js';
 import { BotAIManager } from './ai/BotAI.js';
+import { SkinManager, getEquippedSkinData } from './ui/skins.js';
+import { drawPlayerBody, drawPlayerEyes, drawTrail, drawDeathEffect, drawCoinGain, updateSkinTime } from './render/skins.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -31,11 +33,13 @@ const inputManager = getInputManager();
 // Players
 const players = new Map();
 
-// Human player
-const human = new Player(1, 'Player', '#3B82F6');
+// Human player - apply skin
+const humanSkin = SkinManager.getEquippedSkinData();
+const human = new Player(1, 'Player', humanSkin.body.color || '#3B82F6');
 human.x = CONFIG.MAP_W / 2;
 human.y = CONFIG.MAP_H / 2;
 human.targetAngle = Math.PI / 2;
+human.skinId = 'human'; // marker for skin
 players.set(1, human);
 
 // Bots
@@ -53,20 +57,33 @@ for (let i = 0; i < botCount; i++) {
 const botAIManager = new BotAIManager(players);
 botAIManager.init();
 
+// Game state
+let state = 'playing';
+let lastTime = 0;
+let gameStartTime = performance.now();
+let coinsEarnedThisGame = 0;
+let killsThisGame = 0;
+let areaGainedThisGame = 0;
+let initialArea = 0;
+
+// Debug: toggle AI info display
+let showAIDebug = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyI') {
+    showAIDebug = !showAIDebug;
+  }
+});
+
 /**
  * معالجة الإدخال للاعب البشري
- * يستخدم InputManager المدمج (لوحة مفاتيح + عصا تحكم باللمس)
  */
 function handleInput() {
-  // الحصول على اتجاه الحركة من لوحة المفاتيح أو عصا التحكم
   const dir = getInputDirection();
   
   if (dir.x !== 0 || dir.y !== 0) {
-    // تحويل المتجه إلى زاوية
     human.targetAngle = Math.atan2(dir.y, dir.x);
   }
   
-  // زر الاستيلاء (Space أو زر اللمس)
   if (isCapturePressed()) {
     const idx = Math.floor(human.y) * CONFIG.MAP_W + Math.floor(human.x);
     if (world.owner[idx] === human.id) {
@@ -94,7 +111,6 @@ function initTerritory() {
         }
       }
     }
-    // Update bbox
     const x0 = cx - CONFIG.SPAWN_RADIUS;
     const y0 = cy - CONFIG.SPAWN_RADIUS;
     const x1 = cx + CONFIG.SPAWN_RADIUS;
@@ -106,25 +122,158 @@ function initTerritory() {
       y1: Math.min(CONFIG.MAP_H - 1, y1)
     };
   }
+  
+  // Record initial area for stats
+  initialArea = human.area;
 }
 initTerritory();
 
-// Game loop
-let state = 'playing';
-let lastTime = 0;
+// Track captured cells for coin rewards
+let lastCapturedCount = 0;
 
-// Debug: toggle AI info display
-let showAIDebug = false;
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyI') {
-    showAIDebug = !showAIDebug;
+/**
+ * منح عملات عند الاستيلاء
+ */
+function checkCaptureRewards() {
+  const capturedThisFrame = human.area - lastCapturedCount;
+  if (capturedThisFrame > 0) {
+    // 1 عملة لكل 10 خلايا مستولى عليها
+    const coins = Math.floor(capturedThisFrame / 10);
+    if (coins > 0) {
+      SkinManager.addCoins(coins);
+      coinsEarnedThisGame += coins;
+    }
   }
-});
+  lastCapturedCount = human.area;
+}
+
+/**
+ * التعامل مع قتل لاعب
+ */
+function handleKill(killer, victim) {
+  if (killer.id === human.id) {
+    killsThisGame++;
+    SkinManager.addCoins(50); // 50 عملة لكل قتل
+    coinsEarnedThisGame += 50;
+  }
+}
+
+/**
+ * شاشة نهاية اللعبة
+ */
+function showGameOver(won) {
+  state = 'gameover';
+  
+  const gameTime = (performance.now() - gameStartTime) / 1000;
+  const finalArea = human.area;
+  const areaGained = finalArea - initialArea;
+  
+  // تحديث الإحصائيات
+  SkinManager.updateStats({
+    area: areaGained,
+    kills: killsThisGame,
+    games: 1,
+    wins: won ? 1 : 0,
+    time: gameTime,
+    deaths: won ? 0 : 1
+  });
+  
+  // بناء HTML للشاشة
+  const rank = [...players.values()]
+    .filter(p => p.alive)
+    .sort((a, b) => b.area - a.area)
+    .findIndex(p => p.id === human.id) + 1;
+  
+  const totalPlayers = [...players.values()].filter(p => p.alive).length + 1; // +1 for dead human
+  
+  gameover.innerHTML = `
+    <div class="gameover-content">
+      <h2>${won ? '🏆 انتصار!' : '💀 لعبة منتهية'}</h2>
+      <p class="rank">المركز: ${rank} من ${totalPlayers}</p>
+      <div class="stats">
+        <div class="stat"><span class="label">المنطقة</span><span class="value">${finalArea} خلية (${world.percent(human).toFixed(1)}%)</span></div>
+        <div class="stat"><span class="label">مكتسب</span><span class="value">+${areaGained}</span></div>
+        <div class="stat"><span class="label">قتل</span><span class="value">${killsThisGame}</span></div>
+        <div class="stat"><span class="label">الوقت</span><span class="value">${gameTime.toFixed(1)}ث</span></div>
+        <div class="stat coins"><span class="label">عملات</span><span class="value">+${coinsEarnedThisGame} 💰</span></div>
+      </div>
+      <button id="restart-btn" class="btn-primary">🔄 لعب مرة أخرى</button>
+      <button id="menu-btn" class="btn-secondary">🏠 القائمة الرئيسية</button>
+    </div>
+  `;
+  gameover.style.display = 'flex';
+  
+  // Event listeners
+  document.getElementById('restart-btn').addEventListener('click', restartGame);
+  document.getElementById('menu-btn').addEventListener('click', () => {
+    gameover.style.display = 'none';
+    // Could show a main menu here
+    restartGame();
+  });
+}
+
+/**
+ * إعادة تشغيل اللعبة
+ */
+function restartGame() {
+  gameover.style.display = 'none';
+  state = 'playing';
+  lastTime = 0;
+  gameStartTime = performance.now();
+  coinsEarnedThisGame = 0;
+  killsThisGame = 0;
+  lastCapturedCount = 0;
+  
+  // Reset world
+  world.owner.fill(0);
+  world.trail.fill(0);
+  world.trailOrder.fill(0);
+  world.dirty.length = 0;
+  for (const p of players.values()) {
+    p.area = 0;
+    p.kills = 0;
+    p.trailCells = [];
+    p.trailPoints = [];
+    p.bbox = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    p.lastCell = -1;
+    p.alive = true;
+  }
+  
+  // Reset human position
+  human.x = CONFIG.MAP_W / 2;
+  human.y = CONFIG.MAP_H / 2;
+  human.angle = Math.PI / 2;
+  human.targetAngle = Math.PI / 2;
+  
+  // Reset bots
+  for (let i = 0; i < botCount; i++) {
+    const bot = players.get(i + 2);
+    const angle = (i / botCount) * Math.PI * 2;
+    bot.x = CONFIG.MAP_W / 2 + Math.cos(angle) * CONFIG.SPAWN_RADIUS;
+    bot.y = CONFIG.MAP_H / 2 + Math.sin(angle) * CONFIG.SPAWN_RADIUS;
+    bot.angle = Math.PI / 2;
+    bot.targetAngle = Math.PI / 2;
+    
+    // Reset bot AI
+    const ai = botAIManager.getBotAI(bot.id);
+    if (ai) {
+      ai.respawn();
+    }
+  }
+  
+  // Re-initialize territory
+  initTerritory();
+  
+  // Re-apply skin (in case it changed)
+  const newSkin = SkinManager.getEquippedSkinData();
+  human.color = newSkin.body.color || '#3B82F6';
+}
 
 function draw() {
   const w = CONFIG.MAP_W;
   const h = CONFIG.MAP_H;
   const cellSize = CONFIG.CELL_PX;
+  const skinData = SkinManager.getEquippedSkinData();
   
   // Clear
   ctx.fillStyle = '#1a1a2e';
@@ -136,7 +285,9 @@ function draw() {
       const idx = y * w + x;
       const pid = world.owner[idx];
       if (pid && pid !== 0 && players.has(pid)) {
-        ctx.fillStyle = players.get(pid).color + '80'; // 50% opacity
+        const player = players.get(pid);
+        const opacity = player.id === human.id ? '80' : '60';
+        ctx.fillStyle = player.color + opacity;
         ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
       }
     }
@@ -145,27 +296,58 @@ function draw() {
   // Draw trails
   for (const p of players.values()) {
     if (!p.alive || p.trailPoints.length < 2) continue;
-    ctx.strokeStyle = p.color;
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(p.trailPoints[0].x * cellSize, p.trailPoints[0].y * cellSize);
-    for (let i = 1; i < p.trailPoints.length; i++) {
-      ctx.lineTo(p.trailPoints[i].x * cellSize, p.trailPoints[i].y * cellSize);
+    
+    if (p.id === human.id) {
+      // Human trail with skin
+      drawTrail(ctx, p.trailPoints, p.color, skinData);
+    } else {
+      // Bot trails - simple
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.trailPoints[0].x * cellSize, p.trailPoints[0].y * cellSize);
+      for (let i = 1; i < p.trailPoints.length; i++) {
+        ctx.lineTo(p.trailPoints[i].x * cellSize, p.trailPoints[i].y * cellSize);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
   
   // Draw players
   for (const p of players.values()) {
     if (!p.alive) continue;
+    
     const x = p.x * cellSize;
     const y = p.y * cellSize;
-    ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(x, y, cellSize * 0.4, 0, Math.PI * 2);
-    ctx.fill();
+    const radius = cellSize * 0.4;
+    
+    if (p.id === human.id) {
+      // Human with full skin rendering
+      drawPlayerBody(ctx, x, y, radius, p.angle, skinData);
+      drawPlayerEyes(ctx, x, y, radius, p.angle, skinData);
+    } else {
+      // Bots - simple rendering
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Simple eyes for bots
+      ctx.fillStyle = '#fff';
+      const eyeOffset = radius * 0.3;
+      const eyeSize = radius * 0.15;
+      ctx.beginPath();
+      ctx.arc(x - eyeOffset, y - radius * 0.1, eyeSize, 0, Math.PI * 2);
+      ctx.arc(x + eyeOffset, y - radius * 0.1, eyeSize, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(x - eyeOffset + Math.cos(p.angle) * eyeSize * 0.5, y - radius * 0.1 + Math.sin(p.angle) * eyeSize * 0.5, eyeSize * 0.5, 0, Math.PI * 2);
+      ctx.arc(x + eyeOffset + Math.cos(p.angle) * eyeSize * 0.5, y - radius * 0.1 + Math.sin(p.angle) * eyeSize * 0.5, eyeSize * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     
     // Direction indicator
     ctx.strokeStyle = '#fff';
@@ -183,7 +365,6 @@ function draw() {
         ctx.font = '10px monospace';
         ctx.fillText(ai.state, x + 10, y - 10);
         
-        // Draw target
         if (ai.targetCell) {
           ctx.strokeStyle = '#ffff00';
           ctx.lineWidth = 1;
@@ -198,19 +379,23 @@ function draw() {
     }
   }
   
-  // Draw HUD
+  // Draw HUD with coins
   let hudText = 'King Territory | ';
   for (const p of players.values()) {
     if (p.alive) {
       hudText += `${p.name}: ${world.percent(p).toFixed(1)}%  `;
     }
   }
+  hudText += `| 💰 ${SkinManager.getCoins()}`;
   hud.innerText = hudText;
 }
 
 function gameLoop(now) {
   const dt = Math.min(0.25, (now - lastTime) / 1000);
   lastTime = now;
+  
+  // Update skin animation time
+  updateSkinTime(dt);
   
   if (state === 'playing') {
     handleInput();
@@ -222,11 +407,27 @@ function gameLoop(now) {
     for (const p of players.values()) {
       if (!p.alive) continue;
       
+      // Store previous trail cell count for kill detection
+      const prevTrailLen = p.trailCells.length;
+      
       updatePlayer(p, dt);
+      
+      // Check for captures (human only)
+      if (p.id === human.id) {
+        checkCaptureRewards();
+      }
     }
     
     // Check head-on collisions
     checkHeadOn();
+    
+    // Check win/lose conditions
+    const alivePlayers = [...players.values()].filter(p => p.alive);
+    if (!human.alive) {
+      showGameOver(false);
+    } else if (alivePlayers.length === 1 && alivePlayers[0].id === human.id) {
+      showGameOver(true);
+    }
     
     draw();
   }
