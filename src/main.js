@@ -6,6 +6,7 @@ import { getInputManager, getInputDirection, isCapturePressed } from './input/In
 import { BotAIManager } from './ai/BotAI.js';
 import { SkinManager, getEquippedSkinData } from './ui/skins.js';
 import { drawPlayerBody, drawPlayerEyes, drawTrail, drawDeathEffect, drawCoinGain, updateSkinTime } from './render/skins.js';
+import { Sfx } from './audio/Sfx.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -29,6 +30,19 @@ window.addEventListener('resize', resizeCanvas);
 
 // Initialize Input Manager (creates touch joystick + capture button)
 const inputManager = getInputManager();
+
+// Initialize audio on first user interaction
+['click', 'keydown', 'touchstart'].forEach(evt => {
+  window.addEventListener(evt, () => Sfx.init(), { once: true, passive: true });
+});
+
+// Start background music after init
+let backgroundMusic = null;
+function startBackgroundMusic() {
+  if (!backgroundMusic) {
+    backgroundMusic = Sfx.music();
+  }
+}
 
 // Players
 const players = new Map();
@@ -66,11 +80,18 @@ let killsThisGame = 0;
 let areaGainedThisGame = 0;
 let initialArea = 0;
 
+// Audio tracking
+let wasOnTrail = false;
+let humanTrailStartPlayed = false;
+
 // Debug: toggle AI info display
 let showAIDebug = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyI') {
     showAIDebug = !showAIDebug;
+  }
+  if (e.code === 'KeyM') {
+    Sfx.setMuted(!Sfx.isMuted());
   }
 });
 
@@ -142,6 +163,7 @@ function checkCaptureRewards() {
     if (coins > 0) {
       SkinManager.addCoins(coins);
       coinsEarnedThisGame += coins;
+      Sfx.coin();
     }
   }
   lastCapturedCount = human.area;
@@ -155,6 +177,7 @@ function handleKill(killer, victim) {
     killsThisGame++;
     SkinManager.addCoins(50); // 50 عملة لكل قتل
     coinsEarnedThisGame += 50;
+    Sfx.kill();
   }
 }
 
@@ -163,6 +186,11 @@ function handleKill(killer, victim) {
  */
 function showGameOver(won) {
   state = 'gameover';
+  
+  if (backgroundMusic) {
+    backgroundMusic.stop();
+    backgroundMusic = null;
+  }
   
   const gameTime = (performance.now() - gameStartTime) / 1000;
   const finalArea = human.area;
@@ -204,10 +232,13 @@ function showGameOver(won) {
   gameover.style.display = 'flex';
   
   // Event listeners
-  document.getElementById('restart-btn').addEventListener('click', restartGame);
+  document.getElementById('restart-btn').addEventListener('click', () => {
+    Sfx.click();
+    restartGame();
+  });
   document.getElementById('menu-btn').addEventListener('click', () => {
+    Sfx.click();
     gameover.style.display = 'none';
-    // Could show a main menu here
     restartGame();
   });
 }
@@ -223,6 +254,8 @@ function restartGame() {
   coinsEarnedThisGame = 0;
   killsThisGame = 0;
   lastCapturedCount = 0;
+  wasOnTrail = false;
+  humanTrailStartPlayed = false;
   
   // Reset world
   world.owner.fill(0);
@@ -267,6 +300,9 @@ function restartGame() {
   // Re-apply skin (in case it changed)
   const newSkin = SkinManager.getEquippedSkinData();
   human.color = newSkin.body.color || '#3B82F6';
+  
+  // Restart music
+  startBackgroundMusic();
 }
 
 function draw() {
@@ -400,15 +436,46 @@ function gameLoop(now) {
   if (state === 'playing') {
     handleInput();
     
+    // Start background music on first frame of playing
+    if (!backgroundMusic) {
+      startBackgroundMusic();
+    }
+    
     // Update Bot AI
     botAIManager.update(dt);
+    
+    // Track human trail state for audio
+    const humanIdx = Math.floor(human.y) * CONFIG.MAP_W + Math.floor(human.x);
+    const isOnOwnTerritory = world.owner[humanIdx] === human.id;
+    const hasTrail = human.trailCells.length > 0;
+    
+    // Play trail start sound when leaving territory
+    if (!isOnOwnTerritory && !wasOnTrail && hasTrail && !humanTrailStartPlayed) {
+      Sfx.trailStart();
+      humanTrailStartPlayed = true;
+    }
+    if (isOnOwnTerritory) {
+      wasOnTrail = true;
+      humanTrailStartPlayed = false;
+    } else {
+      wasOnTrail = false;
+    }
+    
+    // Track previous alive states for death/respawn detection
+    const prevAlive = new Map();
+    for (const p of players.values()) {
+      prevAlive.set(p.id, p.alive);
+    }
+    
+    // Track previous trail lengths for kill detection
+    const prevTrailLengths = new Map();
+    for (const p of players.values()) {
+      prevTrailLengths.set(p.id, p.trailCells.length);
+    }
     
     // Update all alive players
     for (const p of players.values()) {
       if (!p.alive) continue;
-      
-      // Store previous trail cell count for kill detection
-      const prevTrailLen = p.trailCells.length;
       
       updatePlayer(p, dt);
       
@@ -418,8 +485,39 @@ function gameLoop(now) {
       }
     }
     
-    // Check head-on collisions
+    // Check head-on collisions (before checking deaths)
     checkHeadOn();
+    
+    // Detect events after update
+    for (const p of players.values()) {
+      // Human death
+      if (p.id === human.id && prevAlive.get(p.id) && !p.alive) {
+        Sfx.death();
+      }
+      
+      // Bot death/respawn
+      if (p.isBot && prevAlive.get(p.id) && !p.alive) {
+        Sfx.death(); // Same sound for bot death
+      }
+      if (p.isBot && !prevAlive.get(p.id) && p.alive) {
+        Sfx.respawn();
+      }
+      
+      // Trail cutting detection (trail length decreased = cut)
+      const prevLen = prevTrailLengths.get(p.id) || 0;
+      const currLen = p.trailCells.length;
+      if (prevLen > currLen && currLen === 0 && prevLen > 3) {
+        // Trail was cut and captured
+        if (p.id !== human.id) {
+          // Human cut bot's trail
+          handleKill(human, p);
+          Sfx.cut();
+        } else {
+          // Bot cut human's trail
+          Sfx.cut();
+        }
+      }
+    }
     
     // Check win/lose conditions
     const alivePlayers = [...players.values()].filter(p => p.alive);
