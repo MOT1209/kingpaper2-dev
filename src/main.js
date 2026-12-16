@@ -2,6 +2,7 @@ import { CONFIG } from './core/config.js';
 import { world } from './core/rules.js';
 import { updatePlayer, checkHeadOn, capture, onEnterCell } from './core/rules.js';
 import { Player } from './core/Player.js';
+import { getInputManager, getInputDirection, isCapturePressed } from './input/Input.js';
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -22,6 +23,9 @@ function resizeCanvas() {
 }
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
+
+// Initialize Input Manager (creates touch joystick + capture button)
+const inputManager = getInputManager();
 
 // Players
 const players = new Map();
@@ -44,17 +48,21 @@ for (let i = 0; i < botCount; i++) {
   players.set(i + 2, p);
 }
 
-// Input handling
-const keys = {};
-window.addEventListener('keydown', e => keys[e.code] = true);
-window.addEventListener('keyup', e => keys[e.code] = false);
-
+/**
+ * معالجة الإدخال للاعب البشري
+ * يستخدم InputManager المدمج (لوحة مفاتيح + عصا تحكم باللمس)
+ */
 function handleInput() {
-  if (keys['ArrowUp'] || keys['KeyW']) human.targetAngle = Math.PI / 2;
-  if (keys['ArrowDown'] || keys['KeyS']) human.targetAngle = -Math.PI / 2;
-  if (keys['ArrowLeft'] || keys['KeyA']) human.targetAngle = Math.PI;
-  if (keys['ArrowRight'] || keys['KeyD']) human.targetAngle = 0;
-  if (keys['Space']) {
+  // الحصول على اتجاه الحركة من لوحة المفاتيح أو عصا التحكم
+  const dir = getInputDirection();
+  
+  if (dir.x !== 0 || dir.y !== 0) {
+    // تحويل المتجه إلى زاوية
+    human.targetAngle = Math.atan2(dir.y, dir.x);
+  }
+  
+  // زر الاستيلاء (Space أو زر اللمس)
+  if (isCapturePressed()) {
     const idx = Math.floor(human.y) * CONFIG.MAP_W + Math.floor(human.x);
     if (world.owner[idx] === human.id) {
       capture(human);
