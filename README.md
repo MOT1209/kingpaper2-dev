@@ -4,13 +4,16 @@
 
 **لعبة .io بأسلوب Paper.io 2 — احتلال مناطق، قطع آثار، ذكاء اصطناعي، ونظام جلود غني**
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/udhwv2073-cmd/kingpaper2/actions)
-[![Tests](https://img.shields.io/badge/tests-5%2F5%20passing-blue)](https://github.com/udhwv2073-cmd/kingpaper2)
+[![Deploy](https://github.com/udhwv2073-cmd/kingpaper2/actions/workflows/deploy.yml/badge.svg)](https://github.com/udhwv2073-cmd/kingpaper2/actions/workflows/deploy.yml)
+[![Tests](https://img.shields.io/badge/tests-12%2F12%20passing-blue)](https://github.com/udhwv2073-cmd/kingpaper2/tree/main/tests)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.3.0-orange)](https://github.com/udhwv2073-cmd/kingpaper2/releases)
-[![Size](https://img.shields.io/badge/gzipped-13.96%20kB-lightgrey)](dist/assets/index-*.js)
+[![Version](https://img.shields.io/badge/version-0.4.0-orange)](https://github.com/udhwv2073-cmd/kingpaper2/releases)
 
-[🎮 **جربها مباشرة**](https://udhwv2073-cmd.github.io/kingpaper2/) · [📋 **خطة التطوير**](PLAN.md) · [🐛 **الإبلاغ عن خطأ**](https://github.com/udhwv2073-cmd/kingpaper2/issues) · [💡 **طلب ميزة**](https://github.com/udhwv2073-cmd/kingpaper2/issues/new)
+## 🎮 [العب الآن ← udhwv2073-cmd.github.io/kingpaper2](https://udhwv2073-cmd.github.io/kingpaper2/)
+
+**تعمل مباشرة في المتصفح — كمبيوتر وجوال، بدون تثبيت**
+
+[📋 **خطة التطوير**](PLAN.md) · [🐛 **الإبلاغ عن خطأ**](https://github.com/udhwv2073-cmd/kingpaper2/issues) · [💡 **طلب ميزة**](https://github.com/udhwv2073-cmd/kingpaper2/issues/new)
 
 </div>
 
@@ -26,7 +29,10 @@
 | 🎨 **نظام جلود** | ✅ | 30 جلد، 5 فئات، 3 حزم، فتح تلقائي |
 | 💰 **اقتصاد داخلي** | ✅ | عملات من الاستيلاء والقتل |
 | 🏁 **شاشة نتائج** | ✅ | مركز، إحصائيات، عملات، إعادة لعب |
-| 🔊 **صوتيات** | 🚧 | Web Audio API (قيد التطوير) |
+| 🔊 **صوتيات** | ✅ | Web Audio API — مؤثرات وموسيقى بدون ملفات (`M` للكتم) |
+| 📷 **كاميرا تتبع** | ✅ | تتبع اللاعب بسلاسة مع تكبير مناسب للجوال |
+| 🏆 **شرط الفوز** | ✅ | امتلك 50% من الخريطة |
+| 🌐 **نشر تلقائي** | ✅ | GitHub Pages عند كل تحديث لـ `main` |
 | ✨ **جسيمات** | 📋 | تأثيرات بصرية (مخطط) |
 
 ---
@@ -36,10 +42,11 @@
 | إجراء | لوحة مفاتيح | لمس | ماوس |
 |--------|-------------|-----|------|
 | **الحركة** | `WASD` / `←↑→↓` | عصا يسار | تحريك مؤشر |
-| **استيلاء** | `Space` | زر يمين | نقر يمين |
+| **استيلاء** | `Space` (تلقائي عند العودة للأرض) | زر يمين | نقر يمين |
+| **كتم الصوت** | `M` | — | — |
 | **تصحيح AI** | `I` | — | — |
 
-**الهدف**: احتل أكبر مساحة، اقطع آثار المنافسين، كن الأخير الباقي!
+**الهدف**: امتلك **50%** من الخريطة! اخرج من أرضك وارجع إليها لتستولي على المساحة المحاطة، واقطع خطوط المنافسين — لكن انتبه: إذا قُطع خطك قبل أن ترجع تخسر.
 
 ---
 
@@ -62,15 +69,16 @@ src/
 │   └── skins.js    # مدير الجلود، عملات، إحصائيات
 ├── data/           # بيانات ثابتة
 │   └── skins.json  # 30 جلد + حزم + شروط فتح
-├── audio/          # صوتيات (قادم)
+├── audio/          # صوتيات Web Audio
+│   └── Sfx.js
 └── main.js         # حلقة اللعبة، تهيئة
 ```
 
 ### المكدس التقني
 - **Runtime**: HTML5 Canvas 2D + Vanilla JS (ES Modules)
-- **بناء**: Vite 5 — HMR سريع، بناء إنتاجي محسّن
-- **اختبارات**: Vitest — 5 اخطاء وحدة للقواعد الأساسية
-- **أداء**: 60 Hz fixed timestep، Uint8Array للذاكرة
+- **بناء**: Vite 8 — HMR سريع، بناء إنتاجي محسّن
+- **اختبارات**: Vitest 5 — 12 اختبار وحدة للقواعد الأساسية
+- **أداء**: رسم الخلايا الظاهرة فقط، Uint8Array للذاكرة
 - **دعم**: RTL عربي كامل، متجاوب موبايل/ديسكتوب
 
 ---
@@ -110,14 +118,14 @@ npm test
 ```
 
 ```
-✓ capture encloses area
-✓ self-collision kills
-✓ trail cutting kills opponent
-✓ head-on: home advantage
-✓ bresenham visits all cells
+tests/rules.test.js        (5)  احتلال، تصادم ذاتي، قطع آثار، تصادم وجهي، عبور الخلايا
+tests/regressions.test.js  (7)  منع الانهيار، أرض البداية، عدم مسح أراضي الآخرين،
+                                تطابق العدّاد، القتل، أول حركة، الإقصاء عند فقد الأرض
+
+Tests  12 passed (12)
 ```
 
-جميع الاختبارات تغطي القواعد الأساسية: احتلال، تصادم ذاتي، قطع آثار، تصادم وجهي، عبور الخلايا.
+تُشغَّل الاختبارات تلقائياً قبل كل نشر — إذا فشل اختبار لا تُنشر النسخة.
 
 ---
 
@@ -127,8 +135,19 @@ npm test
 npm run build
 ```
 
-| ملف | حجم | مضغوط (gzip) |
-|------|------|---------------|
+الناتج في مجلد `dist/` بمسارات نسبية، فيعمل على أي استضافة.
+
+### 🌐 النشر (GitHub Pages)
+
+يُنشر الموقع تلقائياً عبر [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) عند كل `push` إلى `main`:
+
+1. `npm ci` ← 2. `npm test` ← 3. `npm run build` ← 4. رفع `dist/` إلى Pages
+
+🔗 **الرابط**: [https://udhwv2073-cmd.github.io/kingpaper2/](https://udhwv2073-cmd.github.io/kingpaper2/)
+
+> للنشر اليدوي: **Actions ← Deploy to GitHub Pages ← Run workflow**
+
+------|------|---------------|
 | `index.html` | 1.77 kB | 0.90 kB |
 | `index-*.js` | 43.78 kB | **13.96 kB** |
 
@@ -196,10 +215,10 @@ stateDiagram-v2
 
 | مرحلة | الميزة | هدف |
 |--------|--------|------|
-| **2.4** | 🔊 صوتيات | Web Audio API، صفر ملفات |
+| **2.4** | 🔊 صوتيات ✅ | Web Audio API، صفر ملفات |
 | **2.5** | ✨ جسيمات | قتل، استيلاء، موت |
 | **2.6** | 🏠 قائمة رئيسية | اختيار جلد، إحصائيات، إعدادات |
-| **3.1** | 🔄 CI/CD | GitHub Actions |
+| **3.1** | 🔄 CI/CD ✅ | GitHub Actions + GitHub Pages |
 | **3.2** | 🌐 PWA | تثبيت، أوفلاين |
 | **3.3** | 🏆 لوحات ترتيب | متصدرين عالميين |
 
@@ -252,7 +271,7 @@ stateDiagram-v2
 
 <div align="center">
 
-**⭐ إذا أعجبتك اللعبة، ضع نجمة على المستودع!**
+**[🎮 العب الآن](https://udhwv2073-cmd.github.io/kingpaper2/)** · **⭐ إذا أعجبتك اللعبة، ضع نجمة على المستودع!**
 
 [⬆ العودة للأعلى](#-king-territory)
 
