@@ -160,12 +160,8 @@ function buyBundle(bundleId) {
   const bundle = skinsData.bundles.find(b => b.id === bundleId);
   if (!bundle) return false;
   
-  // حساب السعر بعد الخصم
-  const totalPrice = bundle.skins.reduce((sum, skinId) => {
-    const skin = getSkin(skinId);
-    return sum + (skin ? skin.price : 0);
-  }, 0);
-  const discountedPrice = Math.floor(totalPrice * (1 - bundle.discount));
+  const discountedPrice = getBundlePrice(bundleId);
+  if (discountedPrice <= 0) return false; // everything already owned
   
   if (coins < discountedPrice) return false;
   
@@ -175,6 +171,21 @@ function buyBundle(bundleId) {
   saveToStorage();
   notify();
   return true;
+}
+
+/**
+ * سعر الحزمة بعد الخصم — يُحسب فقط للجلود غير المملوكة
+ * @param {string} bundleId
+ * @returns {number}
+ */
+function getBundlePrice(bundleId) {
+  const bundle = skinsData.bundles.find(b => b.id === bundleId);
+  if (!bundle) return 0;
+  const total = bundle.skins.reduce((sum, id) => {
+    const skin = getSkin(id);
+    return sum + (skin && !unlocked.has(id) ? skin.price : 0);
+  }, 0);
+  return Math.floor(total * (1 - bundle.discount));
 }
 
 /**
@@ -269,16 +280,18 @@ function updateStats(gameStats) {
   if (gameStats.deaths) stats.totalDeaths += gameStats.deaths;
   
   // فحص شروط الفتح
-  checkUnlockConditions();
+  const fresh = checkUnlockConditions();
   
   saveToStorage();
   notify();
+  return fresh;
 }
 
 /**
  * فحص شروط الفتح التلقائي
  */
 function checkUnlockConditions() {
+  const fresh = [];
   for (const [skinId, condition] of Object.entries(skinsData.unlockConditions)) {
     if (unlocked.has(skinId)) continue;
     
@@ -293,6 +306,7 @@ function checkUnlockConditions() {
       case 'games':
         met = stats.totalGames >= condition.value;
         break;
+      case 'win':
       case 'wins':
         met = stats.totalWins >= condition.value;
         break;
@@ -306,9 +320,10 @@ function checkUnlockConditions() {
     
     if (met) {
       unlockSkin(skinId);
-      // إشعار بصري يمكن إضافته هنا
+      fresh.push(getSkin(skinId));
     }
   }
+  return fresh;
 }
 
 /**
@@ -392,10 +407,11 @@ export class SkinManager {
   static addCoins(amount) { addCoins(amount); }
   static spendCoins(amount) { return spendCoins(amount); }
   static getCoins() { return getCoins(); }
-  static updateStats(gameStats) { updateStats(gameStats); }
+  static updateStats(gameStats) { return updateStats(gameStats); }
   static getStats() { return getStats(); }
   static subscribe(callback) { return subscribe(callback); }
   static getBundles() { return getBundles(); }
+  static getBundlePrice(id) { return getBundlePrice(id); }
   static resetAll() { resetAll(); }
 }
 
