@@ -27,6 +27,7 @@ export class PowerUpManager {
     this.nextId = 1;
     this.enabled = true;
     this.fancy = true; // glow effects (off on battery-saving quality)
+    this.rate = 1;     // spawn speed (the space world has more power-ups)
   }
 
   reset() {
@@ -74,7 +75,7 @@ export class PowerUpManager {
 
     this.timer -= dt;
     if (this.timer <= 0) {
-      this.timer = 5 + Math.random() * 4;
+      this.timer = (5 + Math.random() * 4) / this.rate;
       if (powerCount < MAX_POWERUPS) {
         const types = ['speed', 'speed', 'shield', 'ghost', 'magnet'];
         this.spawn(types[Math.floor(Math.random() * types.length)]);

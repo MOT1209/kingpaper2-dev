@@ -12,6 +12,7 @@ import {
   canClaimDaily, nextDailyReward, claimDaily, getDailyChallenge, CHALLENGE_REWARD,
 } from '../meta/progress.js';
 import { toast } from '../fx/effects.js';
+import { WORLDS } from '../core/worlds.js';
 
 export const MODES = {
   classic:  { icon: '👑', name: 'كلاسيكي', desc: 'امتلك 50% من الخريطة' },
@@ -50,7 +51,10 @@ const SETTING_CHOICES = {
   tips: { on: { icon: '💡', name: 'تشغيل' }, off: { icon: '🚫', name: 'إيقاف' } },
 };
 
-export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = () => {}, extraButtons = [] }) {
+export function createMenu({
+  onPlay, onSettingsChange = () => {}, onTutorial = () => {}, extraButtons = [],
+  online = null, // { quickPlay(), createRoom(isPublic), joinCode(code), joinSlot(n), listRooms() }
+}) {
   const root = document.getElementById('menu');
   let tab = 'play';
   let shopCat = 'body';
@@ -71,7 +75,7 @@ export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = (
         <div class="coins-box">💰 <b>${SkinManager.getCoins()}</b></div>
       </div>
       <nav class="menu-tabs">
-        ${[['play', '🎮 العب'], ['shop', '🛒 المتجر'], ['achievements', '🏅 الإنجازات'], ['stats', '📊 الإحصائيات'], ['settings', '⚙️ الإعدادات']]
+        ${[['play', '🎮 العب'], ['online', '🌐 أونلاين'], ['shop', '🛒 المتجر'], ['achievements', '🏅 الإنجازات'], ['stats', '📊 الإحصائيات'], ['settings', '⚙️ الإعدادات']]
           .map(([id, label]) => `<button data-tab="${id}" class="${tab === id ? 'active' : ''}">${label}</button>`).join('')}
       </nav>`;
   }
@@ -79,6 +83,68 @@ export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = (
   function choiceRow(key, options, current) {
     return `<div class="choices" data-setting="${key}">${Object.entries(options).map(([id, o]) =>
       `<button data-value="${id}" class="${current === id ? 'active' : ''}" title="${esc(o.desc || '')}">${o.icon} ${o.name}</button>`).join('')}</div>`;
+  }
+
+  function worldRow(current) {
+    const lvl = getProgress().level;
+    return `<div class="choices worlds" data-setting="world">${Object.entries(WORLDS).map(([id, w]) => {
+      const locked = lvl < w.unlock;
+      return `<button data-value="${id}" class="${current === id ? 'active' : ''} ${locked ? 'locked' : ''}"
+        ${locked ? `data-locked="${w.unlock}"` : ''} title="${esc(w.desc)}">${locked ? '🔒' : w.icon} ${w.name}${locked ? `<small>مستوى ${w.unlock}</small>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+
+  let rooms = null;      // null = not loaded, [] = none
+  let roomsLoading = false;
+  let busy = '';
+
+  function onlineTab() {
+    if (!online) return '<p class="center">اللعب الجماعي غير متاح</p>';
+    const list = rooms === null ? '<p class="hint center">اضغط «تحديث» لرؤية الغرف المفتوحة</p>'
+      : rooms.length === 0 ? '<p class="hint center">لا توجد غرف مفتوحة الآن — أنشئ واحدة أو العب سريعاً</p>'
+      : rooms.map(r => `<div class="room">
+          <span>${(WORLDS[r.world] || WORLDS.classic).icon} <b>${esc(r.hostName || 'غرفة')}</b> <small class="muted">غرفة #${r.slot}</small></span>
+          <span class="muted">👥 ${r.players}/${r.max}</span>
+          <button class="btn-small ${r.players < r.max ? 'buy' : 'cant'}" data-slot="${r.slot}" ${r.players >= r.max ? 'disabled' : ''}>دخول</button>
+        </div>`).join('');
+    return `<div class="online-grid">
+      <div class="card">
+        <h4>⚡ لعب سريع</h4>
+        <p class="hint">يدخلك أول غرفة مفتوحة فيها مكان، وإن لم توجد ينشئ لك غرفة عامة يدخلها الآخرون</p>
+        <button id="quick-play" class="btn-primary btn-play" ${busy ? 'disabled' : ''}>${busy === 'quick' ? '⏳ أبحث عن غرفة...' : '⚡ العب الآن'}</button>
+      </div>
+      <div class="card">
+        <h4>🔒 غرفة خاصة مع أصدقائك</h4>
+        <button id="create-room" class="btn-ghost" ${busy ? 'disabled' : ''}>${busy === 'create' ? '⏳ جاري الإنشاء...' : '➕ أنشئ غرفة واحصل على كود'}</button>
+        <div class="join-row">
+          <input id="room-code" maxlength="5" placeholder="الكود" autocomplete="off" dir="ltr">
+          <button id="join-code" class="btn-ghost" ${busy ? 'disabled' : ''}>${busy === 'join' ? '⏳' : 'دخول'}</button>
+        </div>
+      </div>
+      <div class="card rooms-card">
+        <h4>🌍 الغرف المفتوحة <button id="refresh-rooms" class="btn-small">${roomsLoading ? '⏳' : '🔄 تحديث'}</button></h4>
+        ${list}
+      </div>
+    </div>
+    <p class="hint center">العالم والخريطة يختارهما من ينشئ الغرفة (من تبويب «العب») · حتى 6 لاعبين + بوتات</p>`;
+  }
+
+  async function refreshRooms() {
+    if (!online || roomsLoading) return;
+    roomsLoading = true;
+    render();
+    try { rooms = await online.listRooms(); } catch { rooms = []; toast('⚠️ تعذّر الاتصال بخادم الغرف', 'bad'); }
+    roomsLoading = false;
+    if (tab === 'online') render();
+  }
+
+  async function run(kind, fn) {
+    if (busy) return;
+    busy = kind;
+    render();
+    try { await fn(); } catch (e) { toast(`⚠️ ${online.explain(e)}`, 'bad', 3500); }
+    busy = '';
+    if (root.style.display !== 'none') render();
   }
 
   function playTab() {
@@ -98,6 +164,8 @@ export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = (
         <div class="card options">
           <h4>الوضع</h4>${choiceRow('mode', MODES, s.mode)}
           <p class="hint">${MODES[s.mode].desc}</p>
+          <h4>العالم</h4>${worldRow(s.world || 'classic')}
+          <p class="hint">${(WORLDS[s.world] || WORLDS.classic).desc}</p>
           <h4>الخريطة</h4>${choiceRow('map', MAPS, s.map)}
           <h4>صعوبة البوتات</h4>${choiceRow('difficulty', DIFFS, s.difficulty)}
           <button id="play-btn" class="btn-primary btn-play">▶ العب</button>
@@ -225,7 +293,7 @@ export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = (
 
   function render() {
     cancelAnimationFrame(previewRAF);
-    const content = { play: playTab, shop: shopTab, achievements: achievementsTab, stats: statsTab, settings: settingsTab }[tab]();
+    const content = { play: playTab, online: onlineTab, shop: shopTab, achievements: achievementsTab, stats: statsTab, settings: settingsTab }[tab]();
     root.innerHTML = `<div class="menu-panel">${header()}<div class="menu-body">${content}</div></div>`;
     startPreviews();
   }
@@ -278,7 +346,22 @@ export function createMenu({ onPlay, onSettingsChange = () => {}, onTutorial = (
     const t = e.target.closest('button');
     if (!t) return;
     Sfx.init();
-    if (t.dataset.tab) { tab = t.dataset.tab; Sfx.click(); render(); return; }
+    if (t.dataset.tab) {
+      tab = t.dataset.tab; Sfx.click(); render();
+      if (tab === 'online' && rooms === null) refreshRooms();
+      return;
+    }
+    if (t.dataset.locked) { Sfx.error(); toast(`🔒 يُفتح هذا العالم في المستوى ${t.dataset.locked}`, 'bad'); return; }
+    if (t.id === 'refresh-rooms') { refreshRooms(); return; }
+    if (t.id === 'quick-play') { run('quick', () => online.quickPlay()); return; }
+    if (t.id === 'create-room') { run('create', () => online.createRoom(false)); return; }
+    if (t.id === 'join-code') {
+      const code = root.querySelector('#room-code')?.value || '';
+      if (code.trim().length < 5) { toast('اكتب كود الغرفة (5 أحرف)', 'bad'); return; }
+      run('join', () => online.joinCode(code));
+      return;
+    }
+    if (t.dataset.slot) { run('join', () => online.joinSlot(Number(t.dataset.slot))); return; }
     if (t.dataset.cat) { shopCat = t.dataset.cat; Sfx.click(); render(); return; }
     if (t.parentElement && t.parentElement.dataset.setting) {
       setSetting(t.parentElement.dataset.setting, t.dataset.value);

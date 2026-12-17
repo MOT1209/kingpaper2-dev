@@ -18,7 +18,7 @@ const defaults = () => ({
   challenge: { date: '', done: false },
   totals: { powerups: 0, captures: 0 },
   settings: {
-    mode: 'classic', map: 'square', difficulty: 'normal',
+    mode: 'classic', map: 'square', difficulty: 'normal', world: 'classic',
     sfx: 70, music: 60, joySide: 'left', joySize: 'normal', quality: 'high', tips: true,
   },
   tutorialDone: false,
