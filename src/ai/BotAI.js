@@ -42,6 +42,49 @@ const AI_CONFIG = {
   RESPAWN_DELAY: 3000,     // 3 ثواني
 };
 
+/** مستويات الصعوبة */
+export const DIFFICULTY = {
+  easy:   { DECISION_INTERVAL: 45, WANDER_JITTER: 0.35, TURN_SMOOTHNESS: 0.22, speedMul: 0.82, TRAIL_LONG: 14, LOOKAHEAD: 2.0 },
+  normal: { DECISION_INTERVAL: 30, WANDER_JITTER: 0.15, TURN_SMOOTHNESS: 0.3,  speedMul: 0.95, TRAIL_LONG: 20, LOOKAHEAD: 3.0 },
+  hard:   { DECISION_INTERVAL: 15, WANDER_JITTER: 0.08, TURN_SMOOTHNESS: 0.45, speedMul: 1.0,  TRAIL_LONG: 28, LOOKAHEAD: 4.0 },
+};
+
+/** شخصيات البوتات: أوزان مختلفة للقرارات */
+export const PERSONALITY = {
+  balanced:   { label: 'متوازن', WEIGHTS: { HOME: 1.0, EXPAND: 1.2, ATTACK: 1.5, RETURN: 3.0 }, trailMul: 1.0, rangeMul: 1.0 },
+  coward:     { label: 'جبان',   WEIGHTS: { HOME: 1.6, EXPAND: 1.0, ATTACK: 0.4, RETURN: 4.0 }, trailMul: 0.5, rangeMul: 0.6 },
+  aggressive: { label: 'هجومي',  WEIGHTS: { HOME: 0.7, EXPAND: 1.0, ATTACK: 2.6, RETURN: 2.4 }, trailMul: 1.1, rangeMul: 1.4 },
+  greedy:     { label: 'طمّاع',  WEIGHTS: { HOME: 0.6, EXPAND: 2.0, ATTACK: 0.9, RETURN: 2.2 }, trailMul: 2.0, rangeMul: 1.5 },
+};
+
+export function makeAIConfig(difficulty = 'normal', personality = 'balanced') {
+  const d = DIFFICULTY[difficulty] || DIFFICULTY.normal;
+  const p = PERSONALITY[personality] || PERSONALITY.balanced;
+  return {
+    ...AI_CONFIG,
+    ...d,
+    WEIGHTS: { ...p.WEIGHTS },
+    TRAIL_LONG: Math.round(d.TRAIL_LONG * p.trailMul),
+    EXPAND_RANGE: Math.round(AI_CONFIG.EXPAND_RANGE * p.rangeMul),
+    ATTACK_RANGE: Math.round(AI_CONFIG.ATTACK_RANGE * p.rangeMul),
+    personality,
+    difficulty,
+  };
+}
+
+/** هل الخلية خطرة (جدار، عائق، أو خط البوت القديم)؟ */
+function isDangerCell(bot, x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  if (xi < 1 || yi < 1 || xi >= CONFIG.MAP_W - 1 || yi >= CONFIG.MAP_H - 1) return true;
+  const idx = yi * CONFIG.MAP_W + xi;
+  if (world.blocked && world.blocked[idx]) return true;
+  if (world.trail[idx] === bot.id) {
+    const age = bot.trailCells.length - world.trailOrder[idx];
+    if (age > CONFIG.SAFE_TRAIL_TAIL + 1) return true;
+  }
+  return false;
+}
+
 /**
  * فئة ذكاء البوت
  */
@@ -53,6 +96,7 @@ export class BotAI {
   constructor(bot, players) {
     this.bot = bot;
     this.players = players;
+    this.cfg = makeAIConfig();
     
     // الحالة الحالية
     this.state = BotState.HOME;
@@ -92,11 +136,16 @@ export class BotAI {
     this.checkStuck(dt);
     
     // اتخاذ قرار دوري
-    if (this.decisionTimer >= AI_CONFIG.DECISION_INTERVAL) {
+    if (this.decisionTimer >= this.cfg.DECISION_INTERVAL) {
       this.makeDecision();
       this.decisionTimer = 0;
     }
     
+    // خط طويل جداً: عودة فورية
+    if (this.state !== BotState.RETURN && this.bot.trailCells.length > this.cfg.TRAIL_LONG * 1.6) {
+      this.transitionTo(BotState.RETURN);
+    }
+
     // تنفيذ سلوك الحالة الحالية
     this.executeState(dt);
     
@@ -152,7 +201,7 @@ export class BotAI {
     for (const [state, score] of Object.entries(scores)) {
       // إضافة وزن الحالة الحالية (للاستقرار)
       const currentBonus = (state === this.state) ? 0.3 : 0;
-      const weightedScore = score * AI_CONFIG.WEIGHTS[state] + currentBonus;
+      const weightedScore = score * this.cfg.WEIGHTS[state] + currentBonus;
       
       if (weightedScore > bestScore) {
         bestScore = weightedScore;
@@ -198,13 +247,13 @@ export class BotAI {
       }
       
       // التحقق من مسار العدو قريباً
-      if (dist < AI_CONFIG.ATTACK_RANGE && enemy.trailCells.length > 0) {
+      if (dist < this.cfg.ATTACK_RANGE && enemy.trailCells.length > 0) {
         enemyTrailNearby = true;
       }
     }
     
     // فحص المنطقة المحيطة (مربع 2*EXPAND_RANGE)
-    const range = AI_CONFIG.EXPAND_RANGE;
+    const range = this.cfg.EXPAND_RANGE;
     for (let dy = -range; dy <= range; dy++) {
       for (let dx = -range; dx <= range; dx++) {
         const x = bx + dx;
@@ -281,7 +330,7 @@ export class BotAI {
     }
     
     // إذا لا يوجد أعداء قريبين
-    if (info.nearestEnemyDist > AI_CONFIG.DANGER_DISTANCE * 2) {
+    if (info.nearestEnemyDist > this.cfg.DANGER_DISTANCE * 2) {
       score += 1.0;
     }
     
@@ -307,7 +356,7 @@ export class BotAI {
     else if (info.myAreaPercent < 15) score += 1.0;
     
     // لا أعداء قريبين جداً
-    if (info.nearestEnemyDist > AI_CONFIG.DANGER_DISTANCE) {
+    if (info.nearestEnemyDist > this.cfg.DANGER_DISTANCE) {
       score += 1.0;
     }
     
@@ -329,7 +378,7 @@ export class BotAI {
     }
     
     // عدو قريب وفي وضع ضعيف (له مسار طويل)
-    if (info.nearestEnemy && info.nearestEnemyDist < AI_CONFIG.ATTACK_RANGE) {
+    if (info.nearestEnemy && info.nearestEnemyDist < this.cfg.ATTACK_RANGE) {
       const enemyTrailLength = info.nearestEnemy.trailCells.length;
       if (enemyTrailLength > 10) {
         score += 1.5; // هدف جيد
@@ -356,11 +405,11 @@ export class BotAI {
       score += 3.0;
       
       // المسار طويل = خطر أكبر
-      if (info.myTrailCells > 20) score += 2.0;
+      if (info.myTrailCells > this.cfg.TRAIL_LONG) score += 2.0;
     }
     
     // عدو قريب جداً وأنا أملك مسار
-    if (info.nearestEnemyDist < AI_CONFIG.DANGER_DISTANCE && info.myTrailCells > 0) {
+    if (info.nearestEnemyDist < this.cfg.DANGER_DISTANCE && info.myTrailCells > 0) {
       score += 4.0;
     }
     
@@ -425,7 +474,7 @@ export class BotAI {
   findExpandTarget() {
     const bx = Math.floor(this.bot.x);
     const by = Math.floor(this.bot.y);
-    const range = AI_CONFIG.EXPAND_RANGE;
+    const range = this.cfg.EXPAND_RANGE;
     
     let bestCell = null;
     let bestScore = -1;
@@ -528,10 +577,10 @@ export class BotAI {
       if (!enemy.alive || enemy.id === this.bot.id) continue;
       
       const dist = Math.hypot(enemy.x - this.bot.x, enemy.y - this.bot.y);
-      if (dist > AI_CONFIG.ATTACK_RANGE) continue;
+      if (dist > this.cfg.ATTACK_RANGE) continue;
       
       let score = enemy.trailCells.length * 0.1; // مسار أطول = هدف أفضل
-      score += (AI_CONFIG.ATTACK_RANGE - dist) * 0.2; // أقرب = أفضل
+      score += (this.cfg.ATTACK_RANGE - dist) * 0.2; // أقرب = أفضل
       
       // إذا العدو خارج منطقته
       const enemyIdx = Math.floor(enemy.y) * CONFIG.MAP_W + Math.floor(enemy.x);
@@ -611,7 +660,7 @@ export class BotAI {
     
     // البحث عن خلية حدود قريبة
     let borderCell = null;
-    const range = AI_CONFIG.HOME_BORDER_RANGE;
+    const range = this.cfg.HOME_BORDER_RANGE;
     
     for (let dy = -range; dy <= range; dy++) {
       for (let dx = -range; dx <= range; dx++) {
@@ -646,7 +695,7 @@ export class BotAI {
     }
     
     // إضافة عشوائية بسيطة
-    this.targetAngle += (Math.random() - 0.5) * AI_CONFIG.WANDER_JITTER;
+    this.targetAngle += (Math.random() - 0.5) * this.cfg.WANDER_JITTER;
   }
 
   /**
@@ -693,7 +742,7 @@ export class BotAI {
     }
     
     // عشوائية
-    this.targetAngle += (Math.random() - 0.5) * AI_CONFIG.WANDER_JITTER;
+    this.targetAngle += (Math.random() - 0.5) * this.cfg.WANDER_JITTER;
   }
 
   /**
@@ -761,7 +810,35 @@ export class BotAI {
    * تطبيق التوجيه المحسوب على البوت
    * @param {number} dt 
    */
+  configure(difficulty, personality) {
+    this.cfg = makeAIConfig(difficulty, personality);
+    this.bot.speedMul = this.cfg.speedMul;
+  }
+
+  /** اختيار زاوية آمنة قريبة من المطلوبة (تجنب الجدران والعوائق وخطه القديم) */
+  safeAngle(desired) {
+    const bot = this.bot;
+    const look = this.cfg.LOOKAHEAD || 3;
+    const offsets = [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0, 2.7, -2.7, Math.PI];
+    for (const off of offsets) {
+      const a = desired + off;
+      let ok = true;
+      for (let d = 1; d <= look; d += 0.75) {
+        if (isDangerCell(bot, bot.x + Math.cos(a) * d, bot.y + Math.sin(a) * d)) { ok = false; break; }
+      }
+      if (ok) return { angle: a, avoided: off !== 0 };
+    }
+    return { angle: desired, avoided: false };
+  }
+
   applySteering(dt) {
+    const safe = this.safeAngle(this.targetAngle);
+    if (safe.avoided) {
+      // تفادي عاجل: دوران كامل بدون نعومة
+      this.targetAngle = safe.angle;
+      this.bot.targetAngle = safe.angle;
+      return;
+    }
     // حساب الفرق في الزاوية
     let diff = this.targetAngle - this.bot.angle;
     
@@ -774,7 +851,7 @@ export class BotAI {
     const clampedDiff = Math.max(-maxTurn, Math.min(maxTurn, diff));
     
     // نعومة إضافية
-    this.bot.targetAngle = this.bot.angle + clampedDiff * AI_CONFIG.TURN_SMOOTHNESS;
+    this.bot.targetAngle = this.bot.angle + clampedDiff * this.cfg.TURN_SMOOTHNESS;
   }
 
   /**
@@ -789,7 +866,7 @@ export class BotAI {
       this.respawnTimeout = setTimeout(() => {
         this.respawn();
         this.respawnTimeout = null;
-      }, AI_CONFIG.RESPAWN_DELAY);
+      }, this.cfg.RESPAWN_DELAY);
     }
   }
 

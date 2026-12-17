@@ -6,7 +6,14 @@ export const world = new World();
 function cellOf(p) {
   const x = Math.floor(p.x), y = Math.floor(p.y);
   if (x < 0 || y < 0 || x >= world.W || y >= world.H) return -1;
-  return y * world.W + x;
+  const idx = y * world.W + x;
+  return world.blocked[idx] ? -1 : idx;
+}
+
+/** Active power-up effects on a player (seconds left; shield is a count). */
+export function effects(p) {
+  if (!p.effects) p.effects = { speed: 0, ghost: 0, magnet: 0, shield: 0 };
+  return p.effects;
 }
 
 function isHome(p) {
@@ -53,6 +60,14 @@ function clearTerritory(p) {
 
 export function kill(victim, killer, reason) {
   if (!victim || !victim.alive) return;
+  // a shield absorbs one hit from another player (cut / head-on)
+  const fx = effects(victim);
+  if (fx.shield > 0 && (reason === 'cut' || reason === 'head' || reason === 'spawn')) {
+    fx.shield--;
+    clearTrail(victim);
+    if (world.onShield) world.onShield(victim, killer || null);
+    return;
+  }
   victim.alive = false;
   clearTrail(victim);
   clearTerritory(victim);
@@ -64,8 +79,10 @@ export function onEnterCell(p, idx) {
   if (!p.alive) return;
   const { owner, trail, trailOrder } = world;
 
-  // a) touching a trail?
-  const t = trail[idx];
+  if (world.blocked[idx]) return kill(p, null, 'wall');
+
+  // a) touching a trail? (ghosts pass through trails)
+  const t = effects(p).ghost > 0 ? 0 : trail[idx];
   if (t) {
     if (t === p.id) {
       const order = trailOrder[idx];
@@ -83,6 +100,8 @@ export function onEnterCell(p, idx) {
   }
 
   // c) outside own territory -> extend trail
+  if (trail[idx] === p.id) return; // ghost crossing its own trail
+  if (trail[idx]) return;          // ghost crossing someone else's trail: leave it
   trail[idx] = p.id;
   trailOrder[idx] = p.trailCells.length;
   p.trailCells.push(idx);
@@ -139,7 +158,7 @@ export function capture(p) {
     for (let x = x0; x <= x1; x++) {
       if (!seen[(y - y0) * bw + (x - x0)]) {
         const idx = y * W + x;
-        if (owner[idx] !== p.id) world.setOwner(idx, p.id);
+        if (owner[idx] !== p.id && !world.blocked[idx]) world.setOwner(idx, p.id);
       }
     }
   }
@@ -183,6 +202,7 @@ export function spawnPlayer(p, cx, cy) {
   p.x = cx + 0.5;
   p.y = cy + 0.5;
   p.alive = true;
+  p.effects = { speed: 0, ghost: 0, magnet: 0, shield: 0 };
   p.bbox = emptyBBox();
   for (let dy = -R; dy <= R; dy++) {
     for (let dx = -R; dx <= R; dx++) {
@@ -190,6 +210,7 @@ export function spawnPlayer(p, cx, cy) {
       const x = cx + dx, y = cy + dy;
       if (x < 0 || y < 0 || x >= world.W || y >= world.H) continue;
       const idx = y * world.W + x;
+      if (world.blocked[idx]) continue;
       if (world.trail[idx]) {
         // spawning on someone's trail cuts it
         const t = world.players.get(world.trail[idx]);
@@ -210,10 +231,12 @@ export function findSpawnPoint(minDist = 18) {
   for (let tries = 0; tries < 60; tries++) {
     const x = margin + Math.floor(Math.random() * (world.W - margin * 2));
     const y = margin + Math.floor(Math.random() * (world.H - margin * 2));
+    if (world.blocked[y * world.W + x]) continue;
     let free = 0;
     for (let dy = -R - 2; dy <= R + 2; dy++) {
       for (let dx = -R - 2; dx <= R + 2; dx++) {
-        if (!world.owner[(y + dy) * world.W + (x + dx)]) free++;
+        const i = (y + dy) * world.W + (x + dx);
+        if (!world.owner[i] && !world.blocked[i]) free++;
       }
     }
     let nearest = Infinity;
@@ -254,7 +277,8 @@ export function updatePlayer(p, dt) {
   diff = Math.max(-maxTurn, Math.min(maxTurn, diff));
   p.angle += diff;
 
-  const step = CONFIG.PLAYER_SPEED * dt;
+  const fx = effects(p);
+  const step = CONFIG.PLAYER_SPEED * (p.speedMul || 1) * (fx.speed > 0 ? 1.5 : 1) * dt;
   p.x += Math.cos(p.angle) * step;
   p.y += Math.sin(p.angle) * step;
 

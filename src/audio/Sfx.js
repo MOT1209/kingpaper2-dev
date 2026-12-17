@@ -580,6 +580,54 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // تصدير كل شيء ككائن واحد للاستخدام السهل
+/** مزج عدة نغمات متتالية في مخزن واحد */
+function sequence(ctx, notes, noteDur, type = 'sine') {
+  const len = Math.ceil(ctx.sampleRate * noteDur);
+  const out = ctx.createBuffer(1, len * notes.length, ctx.sampleRate);
+  const data = out.getChannelData(0);
+  notes.forEach((f, i) => {
+    const b = generateTone(ctx, noteDur, f, type, { attack: 0.005, decay: noteDur * 0.4, sustain: 0.3, release: noteDur * 0.3 });
+    data.set(b.getChannelData(0), i * len);
+  });
+  return out;
+}
+
+/** التقاط قوة خاصة */
+export function playPowerUpSound(options = {}) {
+  return playGeneratedSound((ctx) => generateTone(ctx, 0.35, (t) => 300 + t * 2400, 'square', {
+    attack: 0.005, decay: 0.2, sustain: 0.25, release: 0.1
+  }), { volume: 0.22, ...options });
+}
+
+/** نبض قلب عند الخطر */
+export function playHeartbeatSound(options = {}) {
+  return playGeneratedSound((ctx) => sequence(ctx, [70, 0.0001, 60], 0.09, 'sine'), { volume: 0.9, ...options });
+}
+
+/** درع يحمي اللاعب */
+export function playShieldSound(options = {}) {
+  return playGeneratedSound((ctx) => generateTone(ctx, 0.5, (t) => 900 - t * 600, 'triangle', {
+    attack: 0.005, decay: 0.3, sustain: 0.2, release: 0.15
+  }), { volume: 0.35, ...options });
+}
+
+/** ارتفاع المستوى */
+export function playLevelUpSound(options = {}) {
+  return playGeneratedSound((ctx) => sequence(ctx, [523, 659, 784, 1047, 1319], 0.11, 'triangle'), { volume: 0.4, ...options });
+}
+
+/** إنجاز جديد */
+export function playAchievementSound(options = {}) {
+  return playGeneratedSound((ctx) => sequence(ctx, [784, 988, 1175, 1568], 0.12, 'sine'), { volume: 0.4, ...options });
+}
+
+/** عدّ تنازلي */
+export function playTickSound(options = {}) {
+  return playGeneratedSound((ctx) => generateTone(ctx, 0.08, 1200, 'sine', {
+    attack: 0.002, decay: 0.05, sustain: 0, release: 0.02
+  }), { volume: 0.25, ...options });
+}
+
 export const Sfx = {
   init: initAudio,
   setVolume: setMasterVolume,
@@ -601,6 +649,12 @@ export const Sfx = {
   cut: playCutSound,
   headOn: playHeadOnSound,
   coin: playCoinSound,
+  powerUp: playPowerUpSound,
+  heartbeat: playHeartbeatSound,
+  shield: playShieldSound,
+  levelUp: playLevelUpSound,
+  achievement: playAchievementSound,
+  tick: playTickSound,
   
   // واجهة
   click: playClickSound,

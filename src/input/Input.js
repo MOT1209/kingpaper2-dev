@@ -69,6 +69,9 @@ export class InputManager {
    */
   setupKeyboard() {
     window.addEventListener('keydown', (e) => {
+      // لا نتدخل أثناء الكتابة في حقول النص (مثل اسم اللاعب)
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
       // منع التمرير للأسهم والمسافة
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
         e.preventDefault();
