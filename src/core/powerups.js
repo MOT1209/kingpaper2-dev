@@ -26,6 +26,7 @@ export class PowerUpManager {
     this.coinTimer = 0.5;
     this.nextId = 1;
     this.enabled = true;
+    this.fancy = true; // glow effects (off on battery-saving quality)
   }
 
   reset() {
@@ -123,8 +124,10 @@ export class PowerUpManager {
       const r = it.type === 'coin' ? 0.5 : 0.75;
       ctx.save();
       ctx.translate(it.x, it.y + bob);
-      ctx.shadowColor = def.color;
-      ctx.shadowBlur = 10;
+      if (this.fancy) {
+        ctx.shadowColor = def.color;
+        ctx.shadowBlur = 10;
+      }
       ctx.fillStyle = it.type === 'coin' ? 'rgba(245,158,11,0.25)' : 'rgba(15,15,30,0.85)';
       ctx.strokeStyle = def.color;
       ctx.lineWidth = 0.12;

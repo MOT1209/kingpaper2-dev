@@ -9,11 +9,12 @@ import { SkinManager } from './ui/skins.js';
 import { createMenu, MODES, MAPS, DIFFS } from './ui/menu.js';
 import { drawPlayerBody, drawPlayerEyes, drawTrail, drawDeathEffect, updateSkinTime } from './render/skins.js';
 import { Minimap } from './render/minimap.js';
+import { TerritoryLayer } from './render/territory.js';
 import { Effects, toast, vibrate } from './fx/effects.js';
 import { Sfx } from './audio/Sfx.js';
 import {
   getProgress, xpForGame, addXP, checkAchievements, checkChallenge, addTotals, recordBest,
-  CHALLENGE_REWARD, xpForLevel,
+  CHALLENGE_REWARD, xpForLevel, setTutorialDone,
 } from './meta/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,8 +26,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 let dpr = 1, viewW = 0, viewH = 0;
 const camera = { x: CONFIG.MAP_W / 2, y: CONFIG.MAP_H / 2, scale: CONFIG.CELL_PX };
 
+let lowQuality = false;
+
 function resizeCanvas() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = lowQuality ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   viewW = window.innerWidth;
   viewH = window.innerHeight;
   canvas.width = Math.round(viewW * dpr);
@@ -74,6 +77,7 @@ botAI.init();
 const powerups = new PowerUpManager();
 const fx = new Effects();
 const minimap = new Minimap($('minimap'));
+const territory = new TerritoryLayer();
 const deaths = []; // death animations {x, y, color, skin, t, dur}
 
 // ───────────── Game state ─────────────
@@ -117,6 +121,7 @@ function setupWorld(withHuman) {
   powerups.reset();
   fx.reset();
   deaths.length = 0;
+  territory.invalidate();
 
   for (const p of players.values()) {
     p.alive = false; p.kills = 0; p.trailCells.length = 0; p.trailPoints.length = 0;
@@ -140,7 +145,9 @@ function setupWorld(withHuman) {
 
 // ───────────── Menu ─────────────
 const menu = createMenu({
-  onPlay: (s) => startGame(s),
+  onPlay: (s) => (getProgress().tutorialDone ? startGame(s) : startTutorial()),
+  onSettingsChange: (s) => applySettings(s),
+  onTutorial: () => startTutorial(),
   extraButtons: [
     { id: 'sound', label: () => (Sfx.isMuted() ? '🔇 الصوت' : '🔊 الصوت'), action: () => { Sfx.setMuted(!Sfx.isMuted()); if (Sfx.isMuted()) stopMusic(); } },
     { id: 'vibrate', label: () => (localStorage.getItem('king_vibrate') === 'off' ? '📴 الاهتزاز' : '📳 الاهتزاز'),
@@ -148,6 +155,148 @@ const menu = createMenu({
     { id: 'fullscreen', label: () => (document.fullscreenElement ? '🗗 تصغير' : '⛶ ملء الشاشة'), action: toggleFullscreen },
     { id: 'install', label: () => '📲 ثبّت التطبيق', action: installApp },
   ],
+});
+
+// ───────────── Settings ─────────────
+function applySettings(s) {
+  Sfx.setVolume((s.sfx ?? 70) / 100);
+  Sfx.setMusicVolume((s.music ?? 60) / 100);
+  input.setLayout({ side: s.joySide || 'left', size: s.joySize || 'normal' });
+  const low = s.quality === 'low';
+  if (low !== lowQuality) {
+    lowQuality = low;
+    fx.particleScale = low ? 0.4 : 1;
+    powerups.fancy = !low;
+    resizeCanvas();
+  }
+}
+applySettings(getProgress().settings);
+
+// ───────────── Tips ─────────────
+const TIPS = [
+  '💡 ارجع إلى أرضك بسرعة — الخط الطويل خطر!',
+  '💡 الدرع 🛡️ يحميك من قطع خطك مرة واحدة',
+  '💡 الشبح 👻 يجعلك تمر فوق الخطوط بأمان',
+  '💡 المغناطيس 🧲 يجذب العملات إليك',
+  '💡 اقطع خط منافس لتربح 50 💰',
+  '💡 عندما يتوهج خطك بالأحمر — عدو قريب، ارجع!',
+  '💡 البوت «الجبان» نادراً ما يهاجم، و«الهجومي» يطاردك',
+  '💡 استيلاء ضخم = عملات أكثر',
+  '💡 في وضع البقاء لا عودة بعد الموت — العب بحذر',
+  '💡 أنجز تحدي اليوم لتربح 150 💰 إضافية',
+];
+
+function showTip() {
+  const s = getProgress().settings;
+  const el = $('tip');
+  if (s.tips === 'off' || s.tips === false || tutorial) { el.classList.remove('show'); return; }
+  el.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  el.classList.add('show');
+}
+
+// ───────────── Tutorial ─────────────
+const isTouch = window.matchMedia('(pointer: coarse)').matches;
+let tutorial = null; // { step, t, x, y }
+
+const TUTORIAL_STEPS = [
+  {
+    text: isTouch ? '🕹️ حرّك لاعبك بعصا التحكم' : '⌨️ حرّك لاعبك بالأسهم أو WASD',
+    sub: 'جرّب أن تتحرك قليلاً',
+    done: (tu) => Math.hypot(human.x - tu.x, human.y - tu.y) > 4,
+  },
+  {
+    text: '🚶 اخرج من أرضك الملوّنة',
+    sub: 'عندما تخرج ترسم خلفك خطاً',
+    done: () => human.trailCells.length > 8,
+  },
+  {
+    text: '🏠 ارجع إلى أرضك الآن!',
+    sub: 'كل المساحة التي أحطتها بخطك تصبح ملكك',
+    done: () => g.captures >= 1,
+  },
+  {
+    text: '✨ التقط القوة الخاصة المضيئة',
+    sub: '⚡ سرعة · 🛡️ درع · 👻 شبح · 🧲 مغناطيس — ثم ارجع لأرضك',
+    done: () => g.powerups >= 1 && human.trailCells.length === 0,
+    duration: 20,
+    enter: () => {
+      // the basics are learned: never force the tutorial again, even if the player dies later
+      setTutorialDone(true);
+      // place it to the side of the player, so they have to steer to it
+      const a = human.angle + Math.PI / 2;
+      const x = Math.min(world.W - 6, Math.max(6, human.x + Math.cos(a) * 6));
+      const y = Math.min(world.H - 6, Math.max(6, human.y + Math.sin(a) * 6));
+      powerups.items.push({ id: 99999, type: 'speed', x, y });
+      fx.ring(x, y, POWERUPS.speed.color, 3, 1);
+    },
+  },
+  {
+    text: '⚠️ احذر: إذا قطع أحدٌ خطك تخسر',
+    sub: 'والعكس: اقطع خطوط البوتات لتربح 50 💰',
+    duration: 5,
+    enter: () => toast('🤖 البوتات بدأت تتحرك — كن حذراً!', 'info', 2500),
+  },
+  {
+    text: '👑 امتلك 50% من الخريطة لتفوز!',
+    sub: 'أنهيت الدرس — بالتوفيق يا بطل',
+    duration: 4,
+  },
+];
+
+function startTutorial() {
+  menu.hide();
+  startGame({ mode: 'classic', map: 'square', difficulty: 'easy' }, true);
+}
+
+function renderTutorial() {
+  const el = $('tutorial');
+  if (!tutorial) { el.classList.remove('show'); return; }
+  const st = TUTORIAL_STEPS[tutorial.step];
+  el.innerHTML = `
+    <div class="step">الدرس التعليمي ${tutorial.step + 1}/${TUTORIAL_STEPS.length}</div>
+    <div class="text">${st.text}</div>
+    <div class="sub">${st.sub}</div>
+    <div class="dots">${TUTORIAL_STEPS.map((_, i) => `<i class="${i <= tutorial.step ? 'on' : ''}"></i>`).join('')}</div>
+    <button data-act="skip-tutorial">تخطي الدرس</button>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+}
+
+function finishTutorial(skipped) {
+  if (!tutorial) return;
+  tutorial = null;
+  renderTutorial();
+  const pr = getProgress();
+  const reward = !skipped && !pr.tutorialRewarded;
+  if (reward) pr.tutorialRewarded = true;
+  setTutorialDone(true); // also saves tutorialRewarded
+  if (reward) {
+    SkinManager.addCoins(100);
+    if (g) g.coins += 100;
+    Sfx.achievement();
+    toast('🎓 أنهيت الدرس! +100 💰', 'gold', 3000);
+  }
+}
+
+function updateTutorial(dt) {
+  if (!tutorial) return;
+  const st = TUTORIAL_STEPS[tutorial.step];
+  tutorial.t += dt;
+  const passed = (st.done && st.done(tutorial)) || (st.duration && tutorial.t >= st.duration);
+  if (!passed) return;
+  Sfx.coin();
+  tutorial.step++;
+  tutorial.t = 0;
+  tutorial.x = human.x; tutorial.y = human.y;
+  if (tutorial.step >= TUTORIAL_STEPS.length) { finishTutorial(false); return; }
+  const next = TUTORIAL_STEPS[tutorial.step];
+  if (next.enter) next.enter();
+  renderTutorial();
+}
+
+$('tutorial').addEventListener('click', (e) => {
+  if (e.target.closest('button')?.dataset.act === 'skip-tutorial') { Sfx.click(); finishTutorial(true); }
 });
 
 function showMenu() {
@@ -162,13 +311,17 @@ function showMenu() {
   input.setTouchControlsVisible(false);
   settings = { ...getProgress().settings };
   setupWorld(false); // bots play in the background
+  tutorial = null;
+  renderTutorial();
+  $('tip').classList.remove('show');
   menu.show('play');
 }
 
 // ───────────── Start / countdown ─────────────
-function startGame(s) {
+function startGame(s, withTutorial = false) {
   menu.hide();
-  settings = { ...s };
+  settings = { ...getProgress().settings, ...s };
+  tutorial = withTutorial ? { step: 0, t: 0, x: 0, y: 0 } : null;
   const pr = getProgress();
   human.name = pr.name || 'أنت';
   human.color = SkinManager.getEquippedSkinData().body.color || CONFIG.COLORS[0];
@@ -193,6 +346,9 @@ function startGame(s) {
   countdown = 3;
   lastCountShown = '';
   showCountdown('3');
+  showTip();
+  renderTutorial();
+  if (tutorial) { tutorial.x = human.x; tutorial.y = human.y; }
   Sfx.tick();
   startMusic();
 }
@@ -381,6 +537,8 @@ function endGame(won, reason) {
   $('danger').classList.remove('on');
   danger = false;
 
+  if (tutorial) { tutorial = null; renderTutorial(); }
+  $('tip').classList.remove('show');
   g.won = won;
   g.areaGained = Math.max(0, g.peakArea - g.startArea);
 
@@ -488,7 +646,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
       // cache the files this first visit already loaded, so the game works offline right away
       const files = performance.getEntriesByType('resource').map(e => e.name)
         .filter(u => u.startsWith(location.origin));
-      const cache = await caches.open('king-territory-v1');
+      const cache = await caches.open('king-territory-v2');
       await cache.addAll([...new Set(files)]);
     } catch { /* offline support is optional */ }
   });
@@ -547,39 +705,9 @@ function draw(time) {
   for (let y = cy0 - (cy0 % 4); y <= cy1 + 1; y += 4) { ctx.moveTo(cx0, y); ctx.lineTo(cx1 + 1, y); }
   ctx.stroke();
 
-  // territory and walls, merged into horizontal runs
-  for (let y = cy0; y <= cy1; y++) {
-    let x = cx0;
-    while (x <= cx1) {
-      const i = y * W + x;
-      if (world.blocked[i]) {
-        let end = x + 1;
-        while (end <= cx1 && world.blocked[y * W + end]) end++;
-        ctx.fillStyle = '#34344f';
-        ctx.fillRect(x, y, end - x + 0.02, 1.02);
-        x = end;
-        continue;
-      }
-      const pid = world.owner[i];
-      if (!pid) { x++; continue; }
-      let end = x + 1;
-      while (end <= cx1 && world.owner[y * W + end] === pid && !world.blocked[y * W + end]) end++;
-      const pl = players.get(pid);
-      if (pl) {
-        const flash = fx.flashAlpha(pid);
-        ctx.fillStyle = withAlpha(pl.color, Math.min(0.9, (pl === human ? 0.55 : 0.4) + flash * 0.35));
-        ctx.fillRect(x, y, end - x + 0.02, 1.02);
-      }
-      x = end;
-    }
-  }
-  if (world.shape !== 'square') {
-    // light top edge on walls for depth
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    for (let y = cy0 + 1; y <= cy1; y++) for (let x = cx0; x <= cx1; x++) {
-      if (world.blocked[y * W + x] && !world.blocked[(y - 1) * W + x]) ctx.fillRect(x, y, 1, 0.2);
-    }
-  }
+  // territory and walls (pre-rendered layer, only changed cells are repainted)
+  territory.update(human, fx);
+  territory.draw(ctx);
 
   ctx.strokeStyle = 'rgba(255,80,80,0.8)';
   ctx.lineWidth = 3 / s;
@@ -727,9 +855,14 @@ function updateHud() {
 
 // ───────────── Main loop ─────────────
 function simulate(dt, withHuman) {
-  botAI.update(dt);
+  // in the first tutorial steps the bots wait, so the new player can learn safely
+  const freezeBots = tutorial && tutorial.step < 4;
+  if (!freezeBots) botAI.update(dt);
   powerups.update(dt, players.values(), withHuman ? human : null, onPowerUp);
-  for (const p of players.values()) updatePlayer(p, dt);
+  for (const p of players.values()) {
+    if (freezeBots && p.isBot) continue;
+    updatePlayer(p, dt);
+  }
   checkHeadOn();
 }
 
@@ -749,6 +882,7 @@ function gameLoop(now) {
     const after = Math.ceil(countdown);
     if (countdown <= 0) {
       showCountdown('انطلق!');
+      $('tip').classList.remove('show');
       setTimeout(() => { if (lastCountShown === 'انطلق!') showCountdown(''); }, 700);
       state = 'playing';
     } else if (after !== before) {
@@ -765,6 +899,7 @@ function gameLoop(now) {
     if (wasHome && !home && human.alive) Sfx.trailStart();
     wasHome = home;
 
+    updateTutorial(dt);
     if (human.area > g.peakArea) g.peakArea = human.area;
     g.bestPercent = Math.max(g.bestPercent, world.percent(human));
     checkDanger(dt);

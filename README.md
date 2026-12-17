@@ -7,7 +7,7 @@
 [![Deploy](https://github.com/udhwv2073-cmd/kingpaper2/actions/workflows/deploy.yml/badge.svg)](https://github.com/udhwv2073-cmd/kingpaper2/actions/workflows/deploy.yml)
 [![Tests](https://img.shields.io/badge/tests-20%2F20%20passing-blue)](https://github.com/udhwv2073-cmd/kingpaper2/tree/main/tests)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.5.0-orange)](https://github.com/udhwv2073-cmd/kingpaper2/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-orange)](https://github.com/udhwv2073-cmd/kingpaper2/releases)
 
 ## 🎮 [العب الآن ← udhwv2073-cmd.github.io/kingpaper2](https://udhwv2073-cmd.github.io/kingpaper2/)
 
@@ -40,6 +40,9 @@
 | 📳 **اهتزاز ومشاركة** | اهتزاز الجوال عند الأحداث، زر مشاركة النتيجة |
 | 🔊 **صوتيات** | Web Audio API — كل الأصوات مولّدة بدون ملفات |
 | 🌐 **نشر تلقائي** | GitHub Pages عند كل تحديث لـ `main` |
+| 🎓 **درس تعليمي** | 6 خطوات تفاعلية لأول مرة، البوتات تنتظر حتى تتعلم الأساسيات |
+| ⚙️ **إعدادات** | مستوى المؤثرات والموسيقى، عصا التحكم يمين/يسار وحجمها، جودة موفّرة للبطارية، نصائح |
+| ⚡ **أداء أفضل** | الأراضي تُرسم كصورة وتُحدَّث الخلايا المتغيرة فقط |
 
 --------|------|------|
 | 🎯 **احتلال ذكي** | ✅ | Flood-fill محسّن بـ Bounding Box |
@@ -162,6 +165,19 @@ npm run build
 ```
 
 الناتج في مجلد `dist/` بمسارات نسبية، فيعمل على أي استضافة.
+
+### 🕹️ رفع اللعبة على موقعك
+
+1. شغّل `npm run build` (أو استخدم ملف `king-territory.zip` الجاهز).
+2. ارفع **محتوى** مجلد `dist/` إلى أي مجلد في موقعك، مثل `games/king-territory/`.
+3. افتح الرابط — المسارات نسبية فتعمل من أي مجلد، والتثبيت والعمل بدون إنترنت يعملان تلقائياً (يحتاجان HTTPS).
+
+لتضمينها داخل صفحة:
+
+```html
+<iframe src="/games/king-territory/" width="100%" height="640"
+        allow="fullscreen; autoplay" style="border:0;border-radius:12px"></iframe>
+```
 
 ### 🌐 النشر (GitHub Pages)
 
